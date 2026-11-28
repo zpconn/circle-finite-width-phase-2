@@ -508,6 +508,22 @@ def check_gls(mw, mod, means, K, row, log_coefficient):
             for w in mw
         ],
     )
+    if mod == "free_power":
+        constant = cols[0]
+        normalizer = product_sum(constant, constant)
+
+        def centered(col):
+            scale = product_sum(col, constant) / normalizer
+            return [v - scale * c for v, c in zip(col, constant)]
+
+        yr = centered(response)
+
+        def profile(gamma):
+            z = centered(forward(L, [(m / w) ** gamma for w in mw]))
+            return product_sum(yr, z) ** 2 / product_sum(z, z)
+
+        best = max(range(7, 361), key=lambda k: profile(k / 200)) / 200
+        near(row["gamma"], best, atol=1e-12)
     C = factor([[product_sum(u, v) for v in cols] for u in cols])
     rhs = forward(C, [product_sum(v, response) for v in cols])
     beta = [0.0] * len(C)
@@ -902,7 +918,7 @@ def high_width(forecasts_only=False):
         n1 = 64 if m in ws else 0
         require(r["amplitude_families"] == n0 + n1, (scheme, m))
         means = ([n0 * pre[m]["mean"]] if n0 else []) + (
-            [n1 * cals[f"direct_{m}", scheme]["estimate"]] if n1 else []
+            [n1 * cals[f"direct_{int(m)}", scheme]["estimate"]] if n1 else []
         )
         near(r["mean"], sum(means) / (n0 + n1))
         near(r["se"] ** 2, matrix[scheme, m, m]["covariance"], atol=1e-15)
