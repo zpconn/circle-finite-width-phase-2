@@ -12,8 +12,9 @@ from boundary_transport_precision import expectation, face_model, flux_array, st
 from n3_step import FAMILIES, GRIDSHELLS
 
 
-def setup(library):
-    global LIB
+def setup(library, reference_sums=False):
+    global LIB, REDUCTION_DTYPE
+    REDUCTION_DTYPE=np.longdouble if reference_sums else np.float64
     library=ctypes.CDLL(os.fspath(Path(library).resolve()))
     ptr=ctypes.c_void_p
     arr=np.ctypeslib.ndpointer(dtype=np.float64, flags='C_CONTIGUOUS')
@@ -50,13 +51,13 @@ def stream_chunks(half,chunk):
 
 
 class Controls:
-    def __init__(self,m,x,models):
+    def __init__(self,m,x,models,dtype=np.float64):
         self.m,self.x=m,x
         self.models=models
         self.gram=x@x.T
         self.normals=np.column_stack((-x[:,1],x[:,0]))
         self.pre={}
-        self.flux={key:0. for key in models}
+        self.flux={key:dtype(0) for key in models}
         self.reach=np.zeros(3)
         for key in models:
             target,tau=key
@@ -65,7 +66,7 @@ class Controls:
                     stages,reach,_=face_model(3,tau,target,i,sign)
                     self.pre[key,i,sign]=(stages,reach)
                     self.reach[i]=max(self.reach[i],tau*reach)
-        self.blocks=[(0,np.zeros((3,3)),np.zeros((3,3)),np.zeros(3),np.zeros(3))
+        self.blocks=[(0,np.zeros((3,3),dtype),np.zeros((3,3),dtype),np.zeros(3,dtype),np.zeros(3,dtype))
                      for _ in range(min(64,m//2))]
 
     def update(self,rows,block):
@@ -121,7 +122,7 @@ def one_seed(task):
         handle=LIB['new'](half,x,threshold)
         if not handle:raise MemoryError('unable to initialize streaming solver')
         try:
-            ctrl=Controls(m,x,models)
+            ctrl=Controls(m,x,models,REDUCTION_DTYPE)
             rng=generator(seed)
             # Normal sampling uses rejection; PCG64.advance cannot skip a known
             # number of Gaussian triples. Save the state after consuming them.
@@ -192,6 +193,8 @@ def main():
     parser.add_argument('--targets',choices=FAMILIES,nargs='+',default=['1+cos'])
     parser.add_argument('--offset-pairs',type=int,default=0,help='Initial PCG64 Gaussian triples to skip before the independent half-draw')
     parser.add_argument('--chunk',type=int,default=65536)
+    parser.add_argument('--reference-sums',action='store_true',
+                        help='Use extended-precision cross-chunk control reductions; pair with the reference native build')
     parser.add_argument('--start-seed',type=int,required=True)
     parser.add_argument('--seeds',type=int,default=1)
     parser.add_argument('--workers',type=int,default=1)
@@ -200,7 +203,7 @@ def main():
     tasks=((m,s,a.step,a.targets,a.chunk,a.tolerance,a.offset_pairs)
            for s in range(a.start_seed,a.start_seed+a.seeds) for m in a.widths)
     with a.output.open('x',newline='') as f, ProcessPoolExecutor(
-            a.workers,initializer=setup,initargs=(a.library,)) as workers:
+            a.workers,initializer=setup,initargs=(a.library,a.reference_sums)) as workers:
         writer=None
         for group in workers.map(one_seed,tasks):
             if writer is None:

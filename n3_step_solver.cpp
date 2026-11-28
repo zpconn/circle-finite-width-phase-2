@@ -2,6 +2,10 @@
 // Reuse the released implementation of a Heun stage and the near-neuron partition.
 #include "relu_flow.cpp"
 #include <cstdint>
+#ifdef N3_REFERENCE_REDUCTIONS
+#include <cfloat>
+static_assert(LDBL_MANT_DIG >= 64, "The independent reduction requires extended precision");
+#endif
 
 namespace n3 {
 constexpr int masks = 8;
@@ -42,6 +46,10 @@ double hidden_shift(const Mat &m) {
 struct Compressed {
   Solver s;
   std::array<Permanent,masks> broad{};
+#ifdef N3_REFERENCE_REDUCTIONS
+  using WideMat=std::array<std::array<long double,3>,3>;
+  std::array<WideMat,masks> wide_moments{};
+#endif
   std::vector<unsigned char> mask_by_pair;
   std::vector<Snapshot> snaps;
   const double *raw;
@@ -68,10 +76,20 @@ struct Compressed {
       } else {
         if(masks_out)masks_out[j]=mask;
         auto &g=broad[mask];g.present=true;g.margin=std::min(g.margin,margin);
+#ifdef N3_REFERENCE_REDUCTIONS
+        auto &moment=wide_moments[mask];
+        moment[0][0]+=2.L*p[0]*p[0];
+        for(int i=1;i<3;++i)for(int k=1;k<3;++k)moment[i][k]+=2.L*p[i]*p[k];
+#else
         g.moment[0][0]+=2*p[0]*p[0];
         for(int i=1;i<3;++i)for(int k=1;k<3;++k)g.moment[i][k]+=2*p[i]*p[k];
+#endif
       }
     }
+#ifdef N3_REFERENCE_REDUCTIONS
+    for(int k=0;k<masks;++k)for(int i=0;i<3;++i)for(int j=0;j<3;++j)
+      broad[k].moment[i][j]=double(wide_moments[k][i][j]);
+#endif
   }
 
   bool block(int steps,double local_margin) {
@@ -112,6 +130,22 @@ struct Compressed {
   }
 
   Vec error() {
+#ifdef N3_REFERENCE_REDUCTIONS
+    // Independently sum signed grid outputs in extended precision to diagnose
+    // the cancellation floor of the production block-end residual calculation.
+    std::array<long double,3> values{};
+    auto add=[&](int mask,long double ax,long double ay){
+      for(int i=0;i<3;++i)if(mask&(1<<i))values[i]+=ax*s.grid[i][1]+ay*s.grid[i][2];
+    };
+    for(int k=0;k<masks;++k)if(broad[k].present){
+      Mat cov=covariance(broad[k]);add(k,cov[0][1],cov[0][2]);
+    }
+    for(const auto &p:s.points)add(s.gates(p),static_cast<long double>(p[0])*p[1],
+                                   static_cast<long double>(p[0])*p[2]);
+    Vec e;
+    for(int i=0;i<3;++i)e[i]=double(values[i]/s.scale-s.target[i]);
+    return e;
+#else
     std::fill(s.residual.begin(),s.residual.end(),0.);
     for(int k=0;k<masks;++k)if(broad[k].present){
       Mat cov=covariance(broad[k]);s.add_output(k,cov[0][1],cov[0][2]);
@@ -120,6 +154,7 @@ struct Compressed {
     Vec e;
     for(int i=0;i<3;++i)e[i]=s.residual[i]/s.scale-s.target[i];
     return e;
+#endif
   }
 
   void save(double time, const Vec &e){
@@ -177,8 +212,18 @@ struct Compressed {
       }
       double rp=std::sqrt(plus[1]*plus[1]+plus[2]*plus[2]);
       double rm=std::sqrt(minus[1]*minus[1]+minus[2]*minus[2]);
+#ifdef N3_REFERENCE_REDUCTIONS
+      // Direct signed products for the two members, without the production
+      // difference-of-squares identity. Cast before multiplying or taking roots.
+      auto signed_norm=[](const Vec &z) {
+        const long double x=z[1],y=z[2];
+        return z[0]*std::sqrt(x*x+y*y);
+      };
+      mean+=signed_norm(plus)+signed_norm(minus);
+#else
       double sum=rp+rm;
       if(sum>0)mean+=ax*sum+da*4*(wx*dwx+wy*dwy)/sum;
+#endif
       double r0=std::sqrt(p[1]*p[1]+p[2]*p[2]);
       int shell=r0>0?std::clamp(std::ilogb(r0)+10,0,shells-1):0;
       // Recover the radial curvature remainder separately for each member.
