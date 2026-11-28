@@ -144,16 +144,29 @@ def verify(predecessor, roots, report, workers):
                     job.result()
                     done.add(active.pop(job))
         mods = sorted(sources)
-        (proof / "TierInventory.lean").write_text(old.make_inventory(mods))
-        run(
-            [bin_dir / "lean", "-DwarningAsError=true", "TierInventory.lean"], logs / "declarations.tsv"
-        )
+        # Legacy Lean modules cannot be imported from a module-system source file. The
+        # latter requires `import all` to expose private declarations. Audit both formats.
+        inventory_text = []
+        for legacy in (False, True):
+            group = [m for m in mods if bool(re.search(r"(?m)^module\s*$", sources[m].read_text())) != legacy]
+            if not group:
+                continue
+            name = "LegacyInventory" if legacy else "ModuleInventory"
+            program = old.make_inventory(group)
+            if legacy:
+                program = program.removeprefix("module\n").replace("import all ", "import ")
+            (proof / (name+".lean")).write_text(program)
+            output = work / (name+".tsv")
+            run([bin_dir/"lean", "-DwarningAsError=true", name+".lean"], output)
+            inventory_text.extend(output.read_text().splitlines())
+        (logs/"declarations.tsv").write_text("\n".join(sorted(inventory_text))+"\n")
         declarations = list(csv.reader((logs / "declarations.tsv").open(), delimiter="\t"))
         export_roots = {}
         counts = Counter()
         unsafe = []
         if {r[0] for r in declarations} != set(mods):
             raise ValueError("Missing module inventory")
+        if len({r[2] for r in declarations})!=len(declarations):raise ValueError("Duplicate declarations in inventory")
         for mod, kind, name, axioms, safety in declarations:
             if kind not in old.KINDS or set(filter(None, axioms.split(","))) - old.STANDARD:
                 raise ValueError((name, kind, axioms))
@@ -181,6 +194,11 @@ def verify(predecessor, roots, report, workers):
             proof_export_sha256=digest(export),
             proof_export_bytes=export.stat().st_size,
             checked_declarations=len(export_roots),
+            audited_sources=len(mods),
+            audit_program_sha256=digest(Path(__file__).resolve()),
+            predecessor_audit_program_sha256=digest(pkg/"verify.py"),
+            mathlib_manifest_sha256=digest(pkg/"lake-manifest.json"),
+            tool_binary_sha256={n:digest(bin_dir/n) for n in ("lean","leanexport","leanchecker","leanchecker-paranoid")},
             declarations_by_kind=dict(counts),
             allowed_axioms=axioms,
             unsafe_compiler_helpers=unsafe,
@@ -200,7 +218,7 @@ if __name__ == "__main__":
     p.add_argument("--report", type=Path, default=FORMAL / "verification")
     p.add_argument("--modules", nargs="+", help="run a partial audit into a separate report directory")
     a = p.parse_args()
-    if a.modules and a.report == FORMAL / "verification":
+    if a.modules and a.report.resolve() == FORMAL / "verification":
         p.error("select a separate --report for a partial run")
     verify(
         a.predecessor,

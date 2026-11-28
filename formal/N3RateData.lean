@@ -36,6 +36,13 @@ theorem mean_zero_modes (τ : ℝ) {v : Fin 3 → ℝ} (hv : ∑ i, v i = 0) (i 
 theorem row_normalization (τ : ℝ) : rowFactor τ = CircleSpectrum.k0 τ/rate0 τ := by
   unfold rowFactor CircleSpectrum.k0; ring
 
+/-- The numerator of the projected row is the Fourier zero coefficient of the actual polar kernel. -/
+theorem row_from_polar (τ : ℝ) :
+    rowFactor τ = kernelCoeff (polarNTK τ) 0 / rate0 τ := by
+  have hz : kernelCoeff (polarNTK τ) 0 = CircleSpectrum.k0 τ := by
+    simpa [CircleSpectrum.ntkEven, CircleSpectrum.k0] using tangent_even τ 0
+  rw [hz, row_normalization]
+
 private theorem sqrtpi : (0.551:ℝ) < sqrt 3/π ∧ sqrt 3/π < 0.552 := by
   constructor
   · apply (lt_div_iff₀ pi_pos).2
