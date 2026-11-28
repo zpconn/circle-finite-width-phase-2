@@ -2,14 +2,20 @@ module
 
 public import CircleEscape
 public import Mathlib.Analysis.SpecialFunctions.Gamma.Basic
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Integral
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import Mathlib.Tactic
 
 /-! The one-dimensional Clarke inclusion with constant one-sided velocities, in the
-normal coordinate of an oriented regular face. Time can be a monotone residual
-clock. Face integrals below are Lebesgue integrals over the initial label. -/
+normal coordinate of an oriented regular face. The explicit absolutely continuous
+characteristics solve the integral equation, and inward solutions contract. Label
+integration distinguishes the first and second moments of the fractional sliding
+gate. The shrinking physical strip gives the cubic readout weight in a continuous
+normal density, with an exactly integrated standard Gaussian normalization.
+The final constant-mode result integrates the actual exponentially decaying residual
+over the infinite physical horizon. -/
 
 public section
 noncomputable section
@@ -487,5 +493,299 @@ theorem inward_projection (U s Q V : ℝ) (hs : 0 < s)
 
 theorem through_projection (U s Q : ℝ) :
     projectedFace (U-s/2) s (-Q) (-Q) = U*Q := by unfold projectedFace; ring
+
+theorem through_negative_projection (U s Q : ℝ) :
+    projectedFace (U-s/2) s Q Q = -U*Q := by unfold projectedFace; ring
+
+/-- Signed label integral in a continuous normal density. For nonnegative e, L
+and R, the two oriented intervals are precisely the left and right portions
+of the physically recruited strip. The primitive form extends it across e=0. -/
+def densityMoment (ρ : ℝ → ℝ) (L R g : ℝ) (p : ℕ) (e : ℝ) : ℝ :=
+  -(g^(p+1))*(∫ x in (0:ℝ)..(-L*e), ρ x) +
+    (g^(p+1)-1)*(∫ x in (0:ℝ)..(R*e), ρ x)
+
+theorem densityMoment_deriv {ρ : ℝ → ℝ} (hc : Continuous ρ)
+    {L R : ℝ} (hL : 0 ≤ L) (hR : 0 ≤ R) (g : ℝ) (p : ℕ) :
+    HasDerivAt (densityMoment ρ L R g p) (ρ 0*moment L R g p) 0 := by
+  have hline (v : ℝ) : HasDerivAt (fun e : ℝ => ∫ x in (0:ℝ)..(v*e), ρ x) (ρ 0*v) 0 := by
+    have hp := intervalIntegral.integral_hasDerivAt_right (a := (0:ℝ)) (b := v*0)
+      (hc.intervalIntegrable _ _) hc.aestronglyMeasurable.stronglyMeasurableAtFilter hc.continuousAt
+    simpa [Function.comp_def] using hp.comp 0 ((hasDerivAt_id 0).const_mul v)
+  convert (((hline (-L)).const_mul (-(g^(p+1)))).add ((hline R).const_mul (g^(p+1)-1))) using 1
+  · rfl
+  · rw [moment_eq _ _ _ hL hR]
+    ring
+
+/-- A shrinking switch tube sees the density at zero. No distributional
+replacement of an occupied face is made inside its gate-square moment. -/
+theorem occurrence_limit {ρ : ℝ → ℝ} (hc : Continuous ρ)
+    {L R : ℝ} (hL : 0 ≤ L) (hR : 0 ≤ R) (g : ℝ) (p : ℕ) :
+    Tendsto (fun e => densityMoment ρ L R g p e/e) (𝓝[≠] 0) (𝓝 (ρ 0*moment L R g p)) := by
+  have h0 : densityMoment ρ L R g p 0 = 0 := by simp [densityMoment]
+  have hs := (densityMoment_deriv hc hL hR g p).tendsto_slope
+  change Tendsto (fun e => slope (densityMoment ρ L R g p) 0 e) _ _ at hs
+  simpa [slope_def_field, h0] using hs
+
+/-- Leading signed kernel contribution for one fixed readout in a genuinely
+continuous face-normal density. Its derivative at zero width is exact. -/
+theorem cubic_occurrence {ρ : ℝ → ℝ} (hc : Continuous ρ)
+    {L R rate : ℝ} (hL : 0 ≤ L) (hR : 0 ≤ R) (hr : 0 ≤ rate) (a g : ℝ) (p : ℕ) :
+    HasDerivAt (fun e => rate*a^2*densityMoment ρ (rate*|a| *L) (rate*|a| *R) g p e)
+      (ρ 0*rate^2*|a|^3*moment L R g p) 0 := by
+  have hn := mul_nonneg hr (abs_nonneg a)
+  convert (densityMoment_deriv hc (mul_nonneg hn hL) (mul_nonneg hn hR) g p).const_mul (rate*a^2) using 1
+  rw [moment_scale hn hL hR]
+  conv_rhs => rw [← sq_abs a]
+  ring
+
+def constantResidual (N lam t : ℝ) : ℝ := Real.exp (-(lam*t))/N
+def constantClock (N lam t : ℝ) : ℝ := (1-Real.exp (-(lam*t)))/(N*lam)
+
+theorem constantClock_deriv {N lam : ℝ} (hN : 0 < N) (hl : 0 < lam) (t : ℝ) :
+    HasDerivAt (constantClock N lam) (constantResidual N lam t) t := by
+  have h := (((((hasDerivAt_id t).const_mul lam).neg.exp).const_sub 1).div_const (N*lam))
+  convert h using 1
+  · rfl
+  · dsimp [constantResidual]
+    field_simp
+
+theorem constantClock_nonneg {N lam t : ℝ} (hN : 0 < N) (hl : 0 < lam) (ht : 0 ≤ t) :
+    0 ≤ constantClock N lam t := by
+  unfold constantClock
+  exact div_nonneg (sub_nonneg.mpr (Real.exp_le_one_iff.mpr (neg_nonpos.mpr (mul_nonneg hl.le ht))))
+    (mul_nonneg hN.le hl.le)
+
+theorem constantClock_tendsto {N lam : ℝ} (hl : 0 < lam) :
+    Tendsto (constantClock N lam) atTop (𝓝 (1/(N*lam))) := by
+  have ht : Tendsto (fun x : ℝ => lam*x) atTop atTop := (tendsto_const_mul_atTop_of_pos hl).2 tendsto_id
+  have he := Real.tendsto_exp_neg_atTop_nhds_zero.comp ht
+  have hs := (tendsto_const_nhds (x := (1:ℝ))).sub he
+  change Tendsto (fun x => constantClock N lam x) _ _
+  simpa [constantClock, Function.comp_def] using hs.div_const (N*lam)
+
+/-- Actual improper integral of the diagonal kink flux along the decaying
+constant residual. Positivity of the derivative supplies integrability. -/
+theorem constant_flux_infinite {N lam : ℝ} (hN : 0 < N) (hl : 0 < lam) :
+    (∫ t : ℝ in Ioi 0, constantFaceFlux (constantResidual N lam t) (constantClock N lam t)) =
+      (1/(N*lam))^2/8 := by
+  have hd (t : ℝ) : HasDerivAt (fun x => constantClock N lam x ^ 2/8)
+      (constantFaceFlux (constantResidual N lam t) (constantClock N lam t)) t := by
+    convert (((constantClock_deriv hN hl t).pow 2).div_const 8) using 1
+    dsimp [constantFaceFlux]
+    ring
+  have hp (x : ℝ) (hx : x ∈ Ioi 0) : 0 ≤ constantFaceFlux (constantResidual N lam x) (constantClock N lam x) := by
+    have hq := constantClock_nonneg hN hl hx.le
+    unfold constantFaceFlux constantResidual
+    positivity
+  have hlim := ((constantClock_tendsto (N := N) hl).pow 2).div_const 8
+  have h := integral_Ioi_of_hasDerivAt_of_nonneg (hd 0).continuousAt.continuousWithinAt
+    (fun x _ => hd x) hp hlim
+  simpa [constantClock] using h
+
+theorem constant_coefficient_integral {N lam : ℝ} (hN : 0 < N) (hl : 0 < lam) (rate b : ℝ) :
+    rate^2*b*N/(2*Real.pi)*(2*N)*
+      (∫ t : ℝ in Ioi 0, projectedFace (-(constantResidual N lam t)/2) (constantResidual N lam t)
+        (moment (constantClock N lam t/2) (constantClock N lam t/2) (1/2) 0)
+        (moment (constantClock N lam t/2) (constantClock N lam t/2) (1/2) 1)) = constantCoeff rate b lam := by
+  have hi := setIntegral_congr_fun (μ := volume) measurableSet_Ioi (fun t (ht : t ∈ Ioi (0:ℝ)) =>
+    constant_projection (s := constantResidual N lam t) (constantClock_nonneg hN hl ht.le))
+  rw [hi, constant_flux_infinite hN hl, ← constant_clock_integral]
+  exact constant_face_sum N rate b lam hN hl
+
+/-- The density integral in 'occurrence_limit' is exactly the actual weighted
+gate-moment change for every physical tube thickness e≥0. -/
+theorem densityMoment_integral {ρ : ℝ → ℝ} (hc : Continuous ρ)
+    {e L R : ℝ} (he : 0 ≤ e) (hL : 0 ≤ L) (hR : 0 ≤ R) (g : ℝ) (p : ℕ) :
+    (∫ z : ℝ, ρ z*(contactGate (L*e) (R*e) g z^(p+1)-initialGate z^(p+1))) =
+      densityMoment ρ L R g p e := by
+  let a := (Icc (-(L*e)) 0).indicator (fun z : ℝ => ρ z*g^(p+1))
+  let b := (Ioc 0 (R*e)).indicator (fun z : ℝ => ρ z*(g^(p+1)-1))
+  have eq : (fun z => ρ z*(contactGate (L*e) (R*e) g z^(p+1)-initialGate z^(p+1))) =
+      fun z => a z+b z := by
+    funext z
+    by_cases hz : z ≤ 0
+    · have hn : ¬ 0 < z := not_lt.mpr hz
+      by_cases hl : -(L*e) ≤ z <;> simp [a,b,contactGate,initialGate,Set.mem_Icc,Set.mem_Ioc,hz,hn,hl]
+    · have hp : 0 < z := lt_of_not_ge hz
+      by_cases hr : z ≤ R*e <;> simp [a,b,contactGate,initialGate,Set.mem_Icc,Set.mem_Ioc,hz,hp,hr]
+  have ia : Integrable a :=
+    (hc.mul continuous_const).integrableOn_Icc.integrable_indicator measurableSet_Icc
+  have ib : Integrable b :=
+    (hc.mul continuous_const).integrableOn_Ioc.integrable_indicator measurableSet_Ioc
+  have left : -(L*e) ≤ 0 := neg_nonpos.mpr (mul_nonneg hL he)
+  rw [eq, integral_add ia ib]
+  dsimp [a,b]
+  rw [integral_indicator measurableSet_Icc, integral_indicator measurableSet_Ioc,
+      integral_Icc_eq_integral_Ioc, integral_mul_const, integral_mul_const,
+      ← intervalIntegral.integral_of_le left, ← intervalIntegral.integral_of_le (mul_nonneg hR he)]
+  unfold densityMoment
+  rw [neg_mul, intervalIntegral.integral_symm (a := 0) (b := -(L*e))]
+  simp [mul_comm]
+
+/-- An actual incoming crossing label is determined by the integrated
+velocity, even when the velocity varies in time. -/
+theorem through_positive_label {A : ℝ → ℝ} (hm : StrictMono A) (h t : ℝ) :
+    crossPlus (A t) (-(A h)) = phaseGate 0 1 h t := by
+  by_cases ht : t < h
+  · simp [crossPlus, phaseGate, ht, not_le.mpr (hm ht)]
+  · simp [crossPlus, phaseGate, ht, hm.monotone (le_of_not_gt ht)]
+
+theorem through_negative_label {B : ℝ → ℝ} (hm : StrictMono B) (h t : ℝ) :
+    crossMinus (B t) (B h) = phaseGate 1 0 h t := by
+  simp [crossMinus, phaseGate, hm.lt_iff_lt]
+
+/-- All of the labels in a reached strip have a hitting time. Its uniqueness
+on the interval follows from strict monotonicity of accumulated transport. -/
+theorem strip_hit_exists {F : ℝ → ℝ} {t z : ℝ} (ht : 0 ≤ t) (hm : StrictMono F)
+    (hc : ContinuousOn F (Icc 0 t)) (h0 : F 0 = 0) (hz : z ∈ Icc 0 (F t)) :
+    ∃! h, h ∈ Icc 0 t ∧ F h = z := by
+  obtain ⟨h, hh, he⟩ := intermediate_value_Icc ht hc (h0 ▸ hz)
+  exact ⟨h, ⟨hh,he⟩, fun x hx => hm.injective (hx.2.trans he.symm)⟩
+
+def transitBack (A B : ℝ → ℝ) (h t : ℝ) : ℝ :=
+  if t<h then B h-B t else A h-A t
+
+theorem transitBack_solves {A B : ℝ → ℝ} {l r h t : ℝ}
+    (ha : StrictMono A) (hb : StrictMono B)
+    (hA : HasDerivAt A l t) (hB : HasDerivAt B r t) (ht : t ≠ h) :
+    SolvesAt (-l) (-r) (transitBack A B h) (phaseGate 1 0 h) t := by
+  rcases lt_or_gt_of_ne ht with hn | hp
+  · refine ⟨?_, ?_⟩
+    · simpa [transitBack, phaseGate, hn] using gate_pos (sub_pos.mpr (hb hn))
+    · simp only [phaseGate, ite_eq_left hn, normalVelocity, sub_self, zero_mul, one_mul, zero_add]
+      apply (hB.const_sub (B h)).congr_of_eventuallyEq
+      filter_upwards [gt_mem_nhds hn] with x hx
+      simp [transitBack,hx]
+  · refine ⟨?_, ?_⟩
+    · simpa [transitBack, phaseGate, hp.not_gt] using gate_neg (sub_neg.mpr (ha hp))
+    · simp only [phaseGate, ite_eq_right hp.not_gt, normalVelocity, sub_zero, one_mul, zero_mul, add_zero]
+      apply (hA.const_sub (A h)).congr_of_eventuallyEq
+      filter_upwards [lt_mem_nhds hp] with x hx
+      simp [transitBack,hx.not_gt]
+
+theorem phasePath_ac (l r h a b : ℝ) : AbsolutelyContinuousOnInterval (phasePath l r h) a b := by
+  have hsub : LipschitzWith 1 (fun x : ℝ => x-h) := by
+    rw [lipschitzWith_iff_dist_le_mul]
+    intro x y
+    simp [Real.dist_eq]
+  have hm := (lipschitzWith_smul (β := ℝ) l).comp (hsub.min_const 0)
+  have hp := (lipschitzWith_smul (β := ℝ) r).comp (hsub.max_const 0)
+  exact (hm.add hp).lipschitzOnWith.absolutelyContinuousOnInterval
+
+/-- The pointwise-away-from-contact formulation implies the full integral
+equation on every compact time interval for an absolutely continuous path. -/
+theorem path_integral {z gate : ℝ → ℝ} {l r a b : ℝ}
+    (hc : AbsolutelyContinuousOnInterval z a b) (he : ∀ᵐ t : ℝ, SolvesAt l r z gate t) :
+    (∫ t in a..b, normalVelocity l r (gate t)) = z b-z a := by
+  rw [← hc.integral_deriv_eq_sub]
+  apply intervalIntegral.integral_congr_ae
+  filter_upwards [he] with t ht _
+  exact ht.2.deriv.symm
+
+theorem sliding_integral (l r h a b : ℝ) (hl : 0 < l) (hr : r < 0) :
+    (∫ t in a..b, normalVelocity l r (phaseGate 0 (slideGate l r) h t)) =
+        phasePath l 0 h b-phasePath l 0 h a ∧
+    (∫ t in a..b, normalVelocity l r (phaseGate 1 (slideGate l r) h t)) =
+        phasePath r 0 h b-phasePath r 0 h a := by
+  have he := sliding_ae l r h hl hr
+  exact ⟨path_integral (phasePath_ac _ _ _ _ _) (he.mono fun _ h => h.1),
+         path_integral (phasePath_ac _ _ _ _ _) (he.mono fun _ h => h.2)⟩
+
+def repelPrimitive (L R : ℝ → ℝ) (z t : ℝ) : ℝ := if z ≤ 0 then z-L t else z+R t
+
+theorem repelPrimitive_solves {l r : ℝ} {L R : ℝ → ℝ} {z t : ℝ}
+    (hL : HasDerivAt L l t) (hR : HasDerivAt R (-r) t) (hLp : 0 ≤ L t) (hRp : 0 ≤ R t) :
+    SolvesAt (-l) (-r) (repelPrimitive L R z) (fun _ => initialGate z) t := by
+  by_cases hz : z ≤ 0
+  · have hneg := not_lt.mpr hz
+    have hzL : z-L t ≤ 0 := by linarith
+    refine ⟨?_, ?_⟩
+    · simp only [repelPrimitive, ite_eq_left hz, initialGate, ite_eq_right hneg]
+      exact ⟨le_rfl, zero_le_one, fun _ => rfl, fun h => False.elim (not_lt.mpr hzL h)⟩
+    · change HasDerivAt (fun x => repelPrimitive L R z x) _ t
+      simpa [repelPrimitive, initialGate, hz, hneg, normalVelocity] using hL.const_sub z
+  · have hp := lt_of_not_ge hz
+    refine ⟨?_, ?_⟩
+    · simpa [repelPrimitive, initialGate, hz, hp] using gate_pos (add_pos_of_pos_of_nonneg hp hRp)
+    · change HasDerivAt (fun x => repelPrimitive L R z x) _ t
+      simpa [repelPrimitive, initialGate, hz, hp, normalVelocity] using hR.const_add z
+
+theorem normalVelocity_residual (u s g : ℝ) :
+    normalVelocity u (u+s) g = u+s*g := by unfold normalVelocity; ring
+
+theorem normalVelocity_mirror (u s g : ℝ) :
+    normalVelocity (-u) (-(u+s)) g = -(u+s*g) := by unfold normalVelocity; ring
+
+/-- The physical normal integral itself, taken in the genuine sampling
+density and divided by positive tube thickness, has the cubic coefficient. -/
+theorem physical_occurrence_limit {ρ : ℝ → ℝ} (hc : Continuous ρ)
+    {L R rate : ℝ} (hL : 0 ≤ L) (hR : 0 ≤ R) (hr : 0 ≤ rate) (a g : ℝ) (p : ℕ) :
+    Tendsto (fun e => (rate*a^2/e)*
+      (∫ z : ℝ, ρ z*(contactGate ((rate*|a| *L)*e) ((rate*|a| *R)*e) g z^(p+1)-initialGate z^(p+1))))
+      (𝓝[>] 0) (𝓝 (ρ 0*rate^2*|a|^3*moment L R g p)) := by
+  let F := fun e => rate*a^2*densityMoment ρ (rate*|a| *L) (rate*|a| *R) g p e
+  have hd : HasDerivAt F (ρ 0*rate^2*|a|^3*moment L R g p) 0 := cubic_occurrence hc hL hR hr a g p
+  have h0 : F 0 = 0 := by simp [F,densityMoment]
+  have ht : 𝓝[>] (0:ℝ) ≤ 𝓝[≠] 0 := nhdsWithin_mono _ (fun _ (hx : 0 < _) =>
+    Set.mem_compl_singleton_iff.mpr hx.ne')
+  apply (hd.tendsto_slope.mono_left ht).congr'
+  filter_upwards [self_mem_nhdsWithin] with e (he : 0 < e)
+  have hn := mul_nonneg hr (abs_nonneg a)
+  rw [densityMoment_integral hc he.le (mul_nonneg hn hL) (mul_nonneg hn hR), slope_def_field, h0]
+  simp [F,div_eq_mul_inv]
+  ring
+
+/-- The ReLU Clarke graph is monotone, including the whole vertical interval
+over zero. -/
+theorem gate_order {x y g h : ℝ} (hx : GateAt x g) (hy : GateAt y h) (hxy : x < y) : g ≤ h := by
+  by_cases hn : x < 0
+  · rw [hx.2.2.1 hn]
+    exact hy.1
+  · rw [hy.2.2.2 (lt_of_le_of_lt (le_of_not_gt hn) hxy)]
+    exact hx.2.1
+
+theorem inward_dissipation {l r x y g h : ℝ} (hr : r ≤ l)
+    (hx : GateAt x g) (hy : GateAt y h) :
+    (x-y)*(normalVelocity l r g-normalVelocity l r h) ≤ 0 := by
+  have hmono : 0 ≤ (x-y)*(g-h) := by
+    rcases lt_trichotomy x y with hb | he | ha
+    · exact mul_nonneg_of_nonpos_of_nonpos (sub_nonpos.mpr hb.le) (sub_nonpos.mpr (gate_order hx hy hb))
+    · simp [he]
+    · exact mul_nonneg (sub_nonneg.mpr ha.le) (sub_nonneg.mpr (gate_order hy hx ha))
+  calc
+    _ = ((x-y)*(g-h))*(r-l) := by unfold normalVelocity; ring
+    _ ≤ 0 := mul_nonpos_of_nonneg_of_nonpos hmono (sub_nonpos.mpr hr)
+
+/-- On any time interval with nonincreasing velocity across the face, every
+pair of absolutely continuous Clarke solutions contracts. The coefficients
+can vary in time and the selections at zero can be arbitrary. -/
+theorem inward_contraction {a b : ℝ} (hab : a ≤ b) {X Y G H l r : ℝ → ℝ}
+    (hX : AbsolutelyContinuousOnInterval X a b) (hY : AbsolutelyContinuousOnInterval Y a b)
+    (he : ∀ᵐ t ∂volume.restrict (Ioc a b), r t ≤ l t ∧ SolvesAt (l t) (r t) X G t ∧ SolvesAt (l t) (r t) Y H t) :
+    (X b-Y b)^2 ≤ (X a-Y a)^2 := by
+  let Z := fun t => (X t-Y t)*(X t-Y t)
+  have hZ : AbsolutelyContinuousOnInterval Z a b := (hX.fun_sub hY).fun_mul (hX.fun_sub hY)
+  have hi : (∫ t in a..b, deriv Z t) ≤ 0 := by
+    rw [intervalIntegral.integral_of_le hab]
+    apply integral_nonpos_of_ae
+    filter_upwards [he] with t ht
+    have hd := ht.2.1.2.sub ht.2.2.2
+    have hder : HasDerivAt Z
+        ((normalVelocity (l t) (r t) (G t)-normalVelocity (l t) (r t) (H t))*(X t-Y t) +
+        (X t-Y t)*(normalVelocity (l t) (r t) (G t)-normalVelocity (l t) (r t) (H t))) t := hd.mul hd
+    rw [hder.deriv]
+    have hn := inward_dissipation ht.1 ht.2.1.1 ht.2.2.1
+    rw [mul_comm (normalVelocity (l t) (r t) (G t)-normalVelocity (l t) (r t) (H t))]
+    exact add_nonpos hn hn
+  rw [hZ.integral_deriv_eq_sub] at hi
+  simpa [Z,pow_two] using sub_nonpos.mp hi
+
+theorem inward_unique {a b : ℝ} (hab : a ≤ b) {X Y G H l r : ℝ → ℝ}
+    (hX : AbsolutelyContinuousOnInterval X a b) (hY : AbsolutelyContinuousOnInterval Y a b)
+    (he : ∀ᵐ t ∂volume.restrict (Ioc a b), r t ≤ l t ∧ SolvesAt (l t) (r t) X G t ∧ SolvesAt (l t) (r t) Y H t)
+    (h0 : X a = Y a) : X b = Y b := by
+  have h := inward_contraction hab hX hY he
+  rw [h0, sub_self] at h
+  nlinarith [sq_nonneg (X b-Y b)]
 
 end CircleKink
