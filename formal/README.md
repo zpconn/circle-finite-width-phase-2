@@ -30,3 +30,10 @@ For the intermediate odd grids, the executable interval test encloses the folded
 ```sh
 python3 formal/finite_certificate_sources.py --check
 ```
+
+
+## Verified release
+
+Both Lean kernels accepted the proof export from a clean checkout of `f7af390`. The rebuild covered all 66 local modules and 44 modules from the pinned predecessor. Their inventory contains 4,044 safe declarations, including 3,203 theorems. The local modules contribute 1,994 declarations and 1,461 theorems. The export uses only `propext`, `Quot.sound` and `Classical.choice`. [Verification receipt](verification/receipt.json) · [Declaration inventory](verification/declarations.tsv)
+
+The closed export contains 570,418,032 bytes and has SHA-256 `b4e1a041bf9fe1de1e2f3bb1e53eb92ad30319feca8bd60377d000f191c2344c`. With seven frontend workers and the two checker processes running concurrently, the full verification took 46 minutes 10 seconds. The standard checker took 23 minutes 2 seconds and the paranoid checker took 34 minutes 9 seconds. [Standard kernel log](verification/leanchecker.log) · [Paranoid kernel log](verification/leanchecker-paranoid.log)
