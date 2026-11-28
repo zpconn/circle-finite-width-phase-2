@@ -1,0 +1,105 @@
+# Reproducing the calibration diagnostics and Gaussian bridge
+
+The preceding release's baseline is commit `5d52bdc`. Its 162-file numerical archive is retained under `results/` and the original reference filenames. The new calculations use `results-next/`. Use the scientific Python, CPU PyTorch and C++17 setup from the first reproduction guide. The next-phase computations use CPU workers and single-threaded BLAS. [Baseline environment and original studies](REPRODUCE.md)
+
+## Verification
+
+Run these commands at the repository root. Set `release` to the pinned predecessor checkout at commit `5f4f35d1f3d475c6c9fe5e600e1d44f9f3a0b895`. The default verifiers check the released bytes. After regenerating outputs elsewhere, use `--replication` to check numerical design and identities while allowing different floating-point rounding, PNG bytes and measured runtime fields.
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export MPLBACKEND=Agg
+python verify_archive.py --release "$release" --solvers
+python verify_next.py --release "$release" --solvers
+```
+
+The original solver suite checks the training, covariance, continuum and projection calculations. The new suite compiles the Heun gradient, streamed-parameter, event, origin-continuation and Gaussian first-contact solvers in a temporary directory and runs independent checks. The next-phase verifier accepts individual sections via `--section`. Its full run requires the complete set of registered numerical files.
+
+## Regeneration
+
+Create a fresh working copy that includes the preceding archive but excludes new data. Keep the environment active and set `release` before changing directories. Several numerical producers require that their output file be absent.
+
+```sh
+work=$(mktemp -d)
+git archive HEAD | tar -x -C "$work" --exclude='results-next'
+cd "$work"
+mkdir results-next
+export MPLCONFIGDIR="$work/mpl"
+g++ -O3 -std=c++17 -shared -fPIC relu_flow.cpp -o "$work/relu.so"
+g++ -O3 -std=c++17 -shared -fPIC n3_step_solver.cpp -o "$work/step.so"
+g++ -O3 -std=c++17 -shared -fPIC n3_step_stream.cpp -o "$work/stream.so"
+g++ -O3 -std=c++17 -shared -fPIC n3_event.cpp -o "$work/event.so"
+g++ -O3 -std=c++17 -shared -fPIC nonlinear_particles.cpp -o "$work/particles.so"
+g++ -O3 -std=c++17 -shared -fPIC gaussian_bridge.cpp -o "$work/bridge.so"
+```
+
+### Predecessor replay and Gaussian initialization
+
+`replay_predecessor.py` independently compiles the original grouped solver, regenerates 3,216 matched-width records, 90 refinement records, 640 control records and all four statistical tables, runs the predecessor's dense-step checks and compares all seven CSVs byte-for-byte. Its numerical simulator ran with NumPy 2.5.2, GCC 13.3.0 and Python 3.12.3 in this release.
+
+```sh
+python replay_predecessor.py --release "$release"
+python gaussian_bridge.py --library "$work/bridge.so" --output results-next/gaussian-bridge.csv --workers 6
+python gaussian_bridge.py --library "$work/bridge.so" --output results-next/gaussian-bridge-refined.csv --levels 8 --scrambles 4 --step .00875 --workers 3
+python gaussian_bridge_training.py --library "$work/relu.so" --transport-library "$work/bridge.so" --output results-next/gaussian-bridge-contacts.csv --workers 4
+python gaussian_bridge_summary.py
+```
+
+### Shared-seed Heun and event comparisons
+
+```sh
+python n3_step_check.py --library "$work/step.so" --reference "$work/relu.so" --output results-next/n3_step_check.csv
+python boundary_transport_precision.py --library "$work/relu.so" --output results-next/n3_step_reference.csv --grids 3 --widths 131072 --start-seed 24 --seeds 3 --workers 2 --step .00390625
+python n3_step.py --library "$work/step.so" --output results-next/n3_step_ladder.csv --workers 4
+python n3_step.py --library "$work/step.so" --output results-next/n3_step_substeps.csv --widths 8388608 33554432 --start-seed 24 --seeds 3 --workers 2 --steps .001953125 .0009765625 --targets '1+cos'
+python n3_step_summary.py
+python n3_step_substep_summary.py
+python n3_event.py --library "$work/event.so" --output results-next/n3_event_finite.csv --widths 131072 524288 8388608 33554432 --seeds 24 25 26 --steps .125 .0625 .03125 --workers 3
+python n3_event.py --library "$work/event.so" --output results-next/n3_event_fine.csv --widths 131072 8388608 33554432 --seeds 24 --steps .015625 .0078125 --workers 2
+python n3_event.py --library "$work/event.so" --output results-next/n3_event_holdout.csv --widths 8388608 33554432 --seeds 27 28 29 30 31 32 33 34 35 --steps .03125 --workers 3
+python n3_event_summary.py
+python n3_event_holdout.py
+python n3_event_audit.py --library "$work/event.so" --output results-next/n3_event_audit.csv --workers 3
+python n3_event_multiface.py --library "$work/event.so" --output results-next/n3_event_multiface.csv --workers 3
+python n3_event_audit_summary.py
+```
+
+### Independent width families, physical readout and extrapolation
+
+```sh
+python n3_radial_log.py
+python n3_log_check.py
+python n3_log_shell.py --library "$work/particles.so"
+python n3_step.py --library "$work/step.so" --output results-next/n3-width-independent.csv --widths 131072 524288 2097152 8388608 33554432 --start-seed 36 --seeds 64 --steps .0078125 --targets '1+cos'
+python n3_width_models.py
+python n3_step.py --library "$work/step.so" --output results-next/n3-curvature-independent.csv --widths 32768 131072 524288 2097152 8388608 --start-seed 1000 --seeds 256 --steps .0078125 --targets '1+cos'
+python n3_step.py --library "$work/step.so" --output results-next/n3-curvature-step-extension.csv --widths 32768 --steps .015625 .0078125 .00390625 --start-seed 24 --seeds 12 --targets '1+cos'
+python n3_curvature.py
+python n3_step.py --library "$work/step.so" --output results-next/n3-width-holdout.csv --widths 8388608 33554432 134217728 --start-seed 100 --seeds 32 --steps .0078125 --targets '1+cos'
+python n3_event.py --library "$work/event.so" --output results-next/n3-width-holdout-event.csv --widths 33554432 134217728 --seeds 100 101 102 103 104 105 --steps .03125 --workers 3
+python n3_step_stream_check.py --library "$work/stream.so" --output results-next/n3_step_stream_check.csv
+python n3_step_stream.py --library "$work/stream.so" --output results-next/n3_step_stream_benchmark.csv --widths 536870912 --start-seed 0 --seeds 1 --step .00390625 --targets '1+cos'
+python n3_step_stream.py --library "$work/stream.so" --output results-next/n3-width-537m.csv --widths 33554432 134217728 536870912 --start-seed 132 --seeds 64 --workers 10 --step .00390625 --targets '1+cos'
+g++ -O3 -std=c++17 -fPIC -shared n3-feedback-controls.cpp -o "$work/feedback.so"
+python n3-feedback-controls.py --library "$work/feedback.so" --check
+python n3-feedback-controls.py --library "$work/feedback.so"
+python n3-feedback-controls-analysis.py
+python n3_event.py --library "$work/event.so" --output results-next/n3-width-537m-event.csv --widths 33554432 134217728 536870912 --seeds 132 133 134 135 136 137 --steps .03125 --workers 3
+python n3_step_stream.py --library "$work/stream.so" --output results-next/n3-width-2b.csv --widths 134217728 536870912 2147483648 --start-seed 196 --seeds 64 --step .00390625 --targets '1+cos'
+python n3_validation.py --stage forecast
+python n3_validation.py --stage 134m
+python n3_validation.py --stage 537m
+```
+
+### Critical-scale reduced models
+
+```sh
+python threshold-necessity.py
+python threshold-prescribed.py
+g++ -O3 -std=c++17 -shared -fPIC critical-tail-audit.cpp -o "$work/critical-tail.so"
+python critical-tail-audit-check.py --library "$work/critical-tail.so"
+python critical-tail-audit.py --library "$work/critical-tail.so"
+python critical-tail-audit.py --library "$work/critical-tail.so" --grids 5 11 21 --seeds 4 --step .0625 --output results-next/critical-tail-audit-refined.csv
+python critical-tail-audit-summary.py
+python verify_next.py --replication --release "$release"
+```
