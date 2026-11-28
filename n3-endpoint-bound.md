@@ -14,9 +14,9 @@ Let $d=\sqrt{(3/2)\max(1,\tau)H/2}$. Loss dissipation for the squared loss $R_t^
 The hidden part of each marked neuron's Gram contributes a positive diagonal entry at its node. All other terms are positive semidefinite. Thus the normalized training Gram has smallest eigenvalue at least
 $$
 \lambda=\frac{\tau(0.8)^2}{3}
-\left(\frac p2-\frac{((d+1)/0.2)^2}{m}\right)>0.
+\left(\frac p2-\frac{((d+1)/0.2)^2}{m}\right).
 $$
-For an arbitrary measurable Clarke solution the loss identity holds almost everywhere, with the selected gates in the Gram. Let $A_t$ denote that Gram, normalized for the grid RMS inner product. Then $-R'_t=\langle r,A_t r\rangle/R_t$ whenever $R_t>0$, while the squared parameter speed is at most $\max(1,\tau)\langle r,A_t r\rangle$. The remaining path length is therefore at most $R_T\sqrt{\max(1,\tau)/\lambda}$. As soon as this bound is below one, continuation closes the length estimate to infinity. On the resulting ball the Lipschitz constant of $Y=(\pi\sqrt m)^{-1}\sum a_j\|w_j\|$ is at most $(2\sqrt m+d+1)/(\pi\sqrt m)$. In the original coefficient units,
+This bound is positive when $m>2((d+1)/0.2)^2/p$, as at all three registered high widths. For an arbitrary measurable Clarke solution the loss identity holds almost everywhere, with the selected gates in the Gram. Let $A_t$ denote that Gram, normalized for the grid RMS inner product. Then $-R'_t=\langle r,A_t r\rangle/R_t$ whenever $R_t>0$, while the squared parameter speed is at most $\max(1,\tau)\langle r,A_t r\rangle$. The remaining path length is therefore at most $R_T\sqrt{\max(1,\tau)/\lambda}$. As soon as this bound is below one, continuation closes the length estimate to infinity. On the resulting ball the Lipschitz constant of $Y=(\pi\sqrt m)^{-1}\sum a_j\|w_j\|$ is at most $(2\sqrt m+d+1)/(\pi\sqrt m)$. In the original coefficient units,
 $$
 9\sqrt m\,|Y(\infty)-Y(T)|\le
 \frac{9}{\pi}(2\sqrt m+d+1)R_T\sqrt{\max(1,\tau)/\lambda}.
