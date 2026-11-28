@@ -38,12 +38,14 @@ def index_probe(library):
             stream.LIB['free'](handle)
 
 
-def endpoints(path, widths, seeds, denominator):
+def endpoints(path, widths, seeds, denominator, selected_only=False):
     result = {}
     expected = set(product(widths, seeds, RATES))
     with path.open() as fp:
         for row in csv.DictReader(fp):
             key = int(row['m']), int(row['seed']), float(row['tau'])
+            if selected_only and key not in expected:
+                continue
             if key not in expected or key in result:
                 raise ValueError(f'{path}: unexpected or duplicate key {key}')
             if (int(row['n']), row['target'], row['stop'], int(row['offset_pairs'])) != (3, '1+cos', 'tight', 0):
@@ -109,6 +111,9 @@ def check(folder):
                 max_abs_paired_correction=max(map(abs, projection))))
     save(folder/'n3-2b-termination.csv', termination)
 
+
+def check_reductions(folder):
+    primary = endpoints(folder/'n3-width-2b.csv', (2**31,), range(196, 198), 256, selected_only=True)
     reference = endpoints(folder/'n3-width-2b-reductions.csv', (2**31,), range(196, 198), 256)
     deltas = []
     for (m, seed, tau), row in reference.items():
@@ -134,7 +139,10 @@ if __name__ == '__main__':
     parser.add_argument('--folder', type=Path, default=Path('results-next'))
     parser.add_argument('--library', type=Path, required=True)
     parser.add_argument('--indices-only', action='store_true')
+    parser.add_argument('--reductions-only', action='store_true')
     args = parser.parse_args()
     index_probe(args.library)
     if not args.indices_only:
-        check(args.folder)
+        if not args.reductions_only:
+            check(args.folder)
+        check_reductions(args.folder)

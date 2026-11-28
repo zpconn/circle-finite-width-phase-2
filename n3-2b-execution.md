@@ -14,6 +14,20 @@ An independent arithmetic replay on width $2^{31}$, families 196 and 197 at $h=1
 
 The stopping rule checks training RMS at each certified block boundary. The first checkpoint at or below $10^{-13}$ and the physical horizon $H=1027$ are both possible terminal endpoints. The reported projection $p r=b\,\overline{f-y}$ uses the population kernel projection for the chosen rate. Subtracting $9\sqrt m\,p r$ gives the projected coefficient diagnostic. The termination table compares the direct and projected late endpoints per width and for both extrapolation functionals.
 
+The four arithmetic reference endpoints took 264.4 seconds with two workers. Maximum reported process RSS was 530 MiB. The observed component differences were
+
+| Coefficient-scale comparison | Maximum absolute change |
+|---|---:|
+| Population readout $9\sqrt m\,Y$ | $5.381\times10^{-8}$ |
+| First static control $\sqrt m\,c_1$ | $3.008\times10^{-11}$ |
+| Cross-block quadratic control $\sqrt m\,c_2$ | $2.983\times10^{-15}$ |
+| Microscopic flux | $1.843\times10^{-14}$ |
+| Adjusted single-rate coefficient | $5.384\times10^{-8}$ |
+| Adjusted fast-minus-slow contrast | $7.689\times10^{-8}$ |
+| Projection-corrected fast-minus-slow contrast | $4.435\times10^{-8}$ |
+
+Family 196 at the slow rate reached $H=1027$ with RMS $1.558\times10^{-13}$ in production. The extended residual calculation stopped at $t=123.9375$ with RMS $4.369\times10^{-14}$. Its direct adjusted coefficient changed by $5.384\times10^{-8}$. Family 197 stopped at the same times for both numerical reductions. The raw endpoint and control components in these four examples reach magnitudes of 1.61 and 2.19 on the coefficient scale. The paired reduction comparison is empirical for these two families. [Four complete replays](results-next/n3-width-2b-reductions.csv) · [component differences](results-next/n3-2b-reduction-differences.csv)
+
 ## Replay
 
 Run from the repository root with a Python interpreter containing NumPy and SciPy. Generate into an empty destination. The primary and refined runners open fresh CSV files exclusively.
