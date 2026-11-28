@@ -1,0 +1,2 @@
+reference,relative_margin,lower_margin,upper_margin,primary,primary_lo,primary_hi,union_lo,union_hi,step_defect,conditional_residual,arithmetic_sensitivity,sensitivity_lo,sensitivity_hi,primary_pass,sensitivity_pass,point_rounds_like_reference,sensitivity_rounds_like_reference
+1.3047150202,0.0005,1.3040626626899,1.3053673777101,1.3048323741744094,1.3044391203853316,1.3052256279634873,1.304437644061552,1.305229644268031,1.87790590749661e-05,6.293051855133319e-05,7.510013492584289e-06,1.304348424470433,1.3053188638591497,True,True,True,False
