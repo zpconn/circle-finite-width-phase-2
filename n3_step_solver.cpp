@@ -1,6 +1,7 @@
 // Exact gated-moment compression for three-node mirrored Heun flow.
 // Reuse the released implementation of a Heun stage and the near-neuron partition.
 #include "relu_flow.cpp"
+#include <cstdint>
 
 namespace n3 {
 constexpr int masks = 8;
@@ -44,23 +45,28 @@ struct Compressed {
   std::vector<unsigned char> mask_by_pair;
   std::vector<Snapshot> snaps;
   const double *raw;
-  int half;
+  std::int64_t half;
   double threshold;
-  Compressed(const double *raw_, int b,double const *x,double const *y,
+  Compressed(const double *raw_, std::int64_t b,double const *x,double const *y,
              double tau,double step,double cutoff):raw(raw_),half(b),threshold(cutoff) {
     s.tau=tau;s.step=step;s.scale=std::sqrt(2.*b);s.heun=true;s.gamma=0.;
     s.diagnostic=false;s.target.assign(y,y+3);s.residual.resize(3);
     for(int i=0;i<3;++i)s.grid.push_back({0.,x[2*i],x[2*i+1]});
-    mask_by_pair.resize(b);
-    for(int j=0;j<b;++j){
-      Vec p={raw[3*j],raw[3*j+1],raw[3*j+2]};
+    if(raw_) {
+      mask_by_pair.resize(b);
+      absorb(raw_,size_t(b),mask_by_pair.data());
+    }
+  }
+  void absorb(const double *triples,size_t count,unsigned char *masks_out=nullptr){
+    for(size_t j=0;j<count;++j){
+      Vec p={triples[3*j],triples[3*j+1],triples[3*j+2]};
       double margin;int mask=s.gates(p,&margin);
-      if(margin<=cutoff) {
-        mask_by_pair[j]=255;
+      if(margin<=threshold) {
+        if(masks_out)masks_out[j]=255;
         s.points.push_back(p);
         p[0]=-p[0];s.points.push_back(p);
       } else {
-        mask_by_pair[j]=mask;
+        if(masks_out)masks_out[j]=mask;
         auto &g=broad[mask];g.present=true;g.margin=std::min(g.margin,margin);
         g.moment[0][0]+=2*p[0]*p[0];
         for(int i=1;i<3;++i)for(int k=1;k<3;++k)g.moment[i][k]+=2*p[i]*p[k];
@@ -145,13 +151,17 @@ struct Compressed {
     return true;
   }
 
-  void materialize(const Snapshot &state,double *result,double *rows=nullptr) const {
-    long double mean=0.;
-    std::array<long double,shells> radial{};
-    size_t near_idx=0;
-    for(int j=0;j<half;++j){
-      Vec p={raw[3*j],raw[3*j+1],raw[3*j+2]},q={-p[0],p[1],p[2]},plus,minus;
-      int k=mask_by_pair[j];
+  void observe_chunk(const Snapshot &state,const double *triples,size_t count,
+                     const unsigned char *labels,size_t &near_idx,long double &mean,
+                     std::array<long double,shells> &radial,double *rows=nullptr) const {
+    for(size_t j=0;j<count;++j){
+      Vec p={triples[3*j],triples[3*j+1],triples[3*j+2]},plus,minus;
+      int k;
+      if(labels)k=labels[j];
+      else {
+        double margin;k=s.gates(p,&margin);
+        if(margin<=threshold)k=255;
+      }
       double ax,da,dwx,dwy,wx,wy;
       if(k==255){
         plus=state.near[near_idx++];minus=state.near[near_idx++];
@@ -182,10 +192,22 @@ struct Compressed {
       radial[shell]+=plus[0]*rem(plus,rp)+minus[0]*rem(minus,rm);
       if(rows)for(int i=0;i<3;++i){ rows[6*j+i]=plus[i];rows[6*j+3+i]=minus[i]; }
     }
+  }
+
+  void pack(const Snapshot &state,long double mean,
+            const std::array<long double,shells> &radial,double *result) const {
     double div=std::acos(-1.)*s.scale;
     result[0]=state.time;result[1]=state.rms;result[2]=double(mean/div);
     for(int i=0;i<3;++i)result[3+i]=state.error[i];
     for(int k=0;k<shells;++k)result[6+k]=double(radial[k]/div);
+  }
+
+  void materialize(const Snapshot &state,double *result,double *rows=nullptr) const {
+    long double mean=0.;
+    std::array<long double,shells> radial{};
+    size_t near_idx=0;
+    observe_chunk(state,raw,size_t(half),mask_by_pair.data(),near_idx,mean,radial,rows);
+    pack(state,mean,radial,result);
   }
 };
 } // namespace n3
