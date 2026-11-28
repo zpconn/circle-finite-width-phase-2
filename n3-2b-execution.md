@@ -47,3 +47,5 @@ python n3_2b_check.py --folder results-next --library /tmp/n3_step_stream.so
 ```
 
 The checker verifies every registered key, frozen control, near-pair count, stopping condition, residual norm, radial shell sum and adjusted coefficient before writing the numerical summaries. The `--indices-only` option runs the 64-bit checks alone.
+
+During the production run additional cores became available. Six workers separately replayed families 244–259 at $h=1/256$ and two workers replayed 201–203 at $h=1/512$, using the same primary binary, seeds, widths and chunk sizes. These tail shards can be joined as soon as the lower IDs are complete. `n3_2b_shard_merge.py` validates the registered grid and requires identical overlapping records before installing the complete CSV atomically. It retains the original producer's open inode for a later full-file comparison. Each endpoint appears once in the result.

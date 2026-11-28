@@ -70,6 +70,10 @@ def endpoints(path, widths, seeds, denominator, selected_only=False):
             result[key] = v
     if expected != set(result):
         raise ValueError(f'{path}: missing {len(expected - set(result))} endpoint records')
+    for m, seed in product(widths, seeds):
+        slow, fast = (result[m, seed, tau] for tau in RATES)
+        if (slow['near_pairs'], slow['cutoff']) != (fast['near_pairs'], fast['cutoff']):
+            raise ValueError(f'{path}: unmatched initial partition at {(m, seed)}')
     return result
 
 
