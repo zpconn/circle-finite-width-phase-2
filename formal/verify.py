@@ -27,6 +27,30 @@ TIER = (
     "KappaPositive",
 )
 
+# Check the mathematical exit criteria independently of the number of declarations
+# a change adds or removes in any particular file.
+CAPSTONES = {
+    "MirrorParity": (
+        "MirrorParity.smooth_grid_parity",
+        "MirrorParity.frozen_grid_parity",
+        "MirrorParity.compact_flow_quadratic",
+    ),
+    "CounterexampleFlow": ("CircleFiniteWidth.Counterexample.actual_endpoint_infinite",),
+    "ClarkeKink": (
+        "CircleKink.sliding_integral",
+        "CircleKink.oriented_gaussian_weight",
+    ),
+    "FiniteKappaRange": (
+        "CircleFiniteCertificate.finite_mesh_rate_order",
+        "CircleFiniteCertificate.finite_mixed_margin",
+    ),
+    "MixedTransport": (
+        "CircleFiniteMesh.all_odd_positive",
+        "CircleFiniteMesh.physical_limit",
+        "CircleFiniteMesh.physical_limit_interval",
+    ),
+}
+
 
 def digest(path):
     with path.open("rb") as f:
@@ -181,6 +205,10 @@ def verify(predecessor, roots, report, workers, checker_workers):
             else:
                 raise ValueError((name, kind, safety))
             counts[kind] += 1
+        required = sorted(name for mod in mods for name in CAPSTONES.get(mod, ()))
+        missing = [name for name in required if export_roots.get(name) != "theorem"]
+        if missing:
+            raise ValueError(f"Principal theorems missing from the safe proof inventory: {missing}")
         export = work / "proofs.ndjson"
         run([bin_dir / "leanexport", *mods, "--", *export_roots], export)
         axioms = old.check_export(export, export_roots)
@@ -201,6 +229,7 @@ def verify(predecessor, roots, report, workers, checker_workers):
             proof_export_sha256=digest(export),
             proof_export_bytes=export.stat().st_size,
             checked_declarations=len(export_roots),
+            principal_theorems=required,
             audited_sources=len(mods),
             audit_program_sha256=digest(Path(__file__).resolve()),
             predecessor_audit_program_sha256=digest(pkg/"verify.py"),
@@ -231,7 +260,7 @@ if __name__ == "__main__":
         p.error("select a separate --report for a partial run")
     verify(
         a.predecessor,
-        a.modules or sorted({p.stem for p in FORMAL.glob("*.lean")} | set(TIER)),
+        a.modules or sorted({p.stem for p in FORMAL.glob("*.lean")} | set(TIER) | CAPSTONES.keys()),
         a.report,
         a.workers,
         a.checker_workers,
