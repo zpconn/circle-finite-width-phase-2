@@ -30,11 +30,11 @@ Family 196 at the slow rate reached $H=1027$ with RMS $1.558\times10^{-13}$ in p
 
 ## Completed endpoints
 
-| Physical step | Matched families | Rate/width endpoints | Reached $H$ | Largest RMS | Largest $9\sqrt m\,|pr|$ |
+| Physical step | Matched families | Rate/width endpoints | Reached $H$ | Largest RMS | Largest $9\sqrt m\,\lvert pr\rvert$ |
 |---|---:|---:|---:|---:|---:|
-| 1/256 | 64 | 384 | 21 | $1.997\times10^{-13}$ | $4.607\times10^{-8}$ |
+| 1/256 | 64 | 384 | 21 | $1.996\times10^{-13}$ | $4.607\times10^{-8}$ |
 | 1/512 | 8 | 48 | 4 | $1.476\times10^{-13}$ | $3.978\times10^{-8}$ |
-| 1/1024 | 4 | 24 | 1 | $1.678\times10^{-13}$ | $4.779\times10^{-8}$ |
+| 1/1024 | 4 | 24 | 1 | $1.678\times10^{-13}$ | $4.778\times10^{-8}$ |
 
 All 456 endpoints enter the numerical checks. At $h=1/256$, zero endpoints capped at $2^{27}$, four capped at $2^{29}$ and seventeen capped at $2^{31}$. The largest absolute projection among the 17 capped $2^{31}$ endpoints is $4.607\times10^{-8}$ on the coefficient scale. The paired $2^{31}$ mean changes from 1.3042251372 to 1.3042251453 when the terminal projection is subtracted. The uncorrected three-width free-annular mean is 1.3049008384, and terminal projection gives 1.3049008525. Across the 64 individual three-width contrasts the maximum absolute adjustment is $2.219\times10^{-7}$. Step refinements involve nested subsets; the [calibration analysis](n3_billion_validation.py) computes matched changes and their uncertainty. [Full stopping and projection table](results-next/n3-2b-termination.csv)
 
@@ -58,4 +58,4 @@ python n3_2b_check.py --folder results-next --library /tmp/n3_step_stream.so
 
 The checker verifies every registered key, frozen control, near-pair count, stopping condition, residual norm, radial shell sum and adjusted coefficient before writing the numerical summaries. The `--indices-only` option runs the 64-bit checks alone.
 
-During the production run additional cores became available. Six workers separately replayed families 244–259 at $h=1/256$ and two workers replayed 201–203 at $h=1/512$, using the same primary binary, seeds, widths and chunk sizes. These tail shards can be joined as soon as the lower IDs are complete. `n3_2b_shard_merge.py` validates the registered grid and requires identical overlapping records before installing the complete CSV atomically. It retains the original producer's open inode for a later full-file comparison. Each endpoint appears once in the result.
+During the production run additional cores became available. Six workers separately replayed families 244–259 at $h=1/256$ and two workers replayed 201–203 at $h=1/512$, using the same primary binary, seeds, widths and chunk sizes. These tail shards can be joined as soon as the lower IDs are complete. `n3_2b_shard_merge.py` validates the registered grid and requires identical overlapping records before installing the complete CSV atomically. It retains the original producer's open inode for a later full-file comparison. At installation all 34 overlapping primary records and all 16 overlapping refinement records matched exactly. Both original producers later finished; their entire files were byte-identical to the assembled canonical files. The original ten-worker primary took 2,782.6 seconds (534 MiB maximum process RSS) and the four-worker nested refinements took 2,172.1 seconds (688 MiB). Each endpoint appears once in the result.
