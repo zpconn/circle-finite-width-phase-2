@@ -219,8 +219,32 @@ def verify(predecessor, roots, report, workers, checker_workers):
             list(pool.map(replay, ("leanchecker", "leanchecker-paranoid")))
         if any(digest(p) != snapshots[m] for m, p in sources.items()):
             raise ValueError("A source changed during verification")
+        # A source archive can be verified without Git metadata. When a checkout
+        # is available, attribute the receipt only to a commit with identical inputs.
+        local_git = subprocess.run(
+            ["git", "-C", FORMAL, "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True,
+        )
+        source_commit = None
+        if local_git.returncode == 0:
+            root = Path(local_git.stdout.strip())
+            rev = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+            inputs = [p for p in sources.values() if p.parent == FORMAL]
+            inputs.extend((FORMAL / "verify.py", FORMAL / "build.py"))
+            matching = True
+            for path in inputs:
+                original = subprocess.run(
+                    ["git", "-C", root, "show", rev + ":" + str(path.relative_to(root))],
+                    capture_output=True,
+                )
+                if original.returncode or original.stdout != path.read_bytes():
+                    matching = False
+                    break
+            if matching:
+                source_commit = rev
         receipt = dict(
             roots=sorted(roots),
+            source_git_commit=source_commit,
             compiled_modules=mods,
             predecessor_sha=PIN,
             toolchain=TOOLCHAIN,
@@ -232,6 +256,7 @@ def verify(predecessor, roots, report, workers, checker_workers):
             principal_theorems=required,
             audited_sources=len(mods),
             audit_program_sha256=digest(Path(__file__).resolve()),
+            build_configuration_sha256=digest(FORMAL/"build.py"),
             predecessor_audit_program_sha256=digest(pkg/"verify.py"),
             mathlib_manifest_sha256=digest(pkg/"lake-manifest.json"),
             tool_binary_sha256={n:digest(bin_dir/n) for n in ("lean","leanexport","leanchecker","leanchecker-paranoid")},
