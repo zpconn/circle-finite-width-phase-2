@@ -28,7 +28,7 @@ nav { padding:.5rem .9rem 1rem 0; }
 .sections,.appendices { list-style:none; padding:0; margin:0; font-size:.84rem; line-height:1.35; }
 nav li a { color:#34494e; display:block; padding:.3rem 0; text-decoration:none; }
 nav li a:hover { color:var(--accent); text-decoration:underline; }
-.appendices a { display:grid; grid-template-columns:1.4rem 1fr; }
+.appendices a { display:grid; grid-template-columns:1.9rem 1fr; column-gap:.15rem; }
 .appendices span { color:var(--accent); font-variant-numeric:tabular-nums; }
 main { min-width:0; }
 article { min-width:0; }

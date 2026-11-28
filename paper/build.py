@@ -36,6 +36,23 @@ SOURCES = [
     ('target-generality.md', 'Target generality'),
     ('threshold-critical.md', 'Critical-scale gate changes'),
     ('nonlinear-continuum.md', 'Nonlinear continuum validation'),
+    ('n3-calibration.md', 'Independent three-node calibration'),
+    ('n3_step.md', 'Matched step refinements'),
+    ('n3_event.md', 'Event-aware endpoint check'),
+    ('n3_step_stream.md', 'Streaming the largest networks'),
+    ('n3-feedback-controls.md', 'Seed and kernel controls'),
+    ('n3-log-audit.md', 'Radial logarithmic correction'),
+    ('n3-curvature.md', 'Independent width curvature'),
+    ('n3-joint-inference.md', 'Joint width-model inference'),
+    ('smooth-boundary-audit.md', 'Smooth theorem and endpoint scope'),
+    ('full-network-audit.md', 'Nonlinear proof audit'),
+    ('gaussian-bridge.md', 'Gaussian initialization bridge'),
+    ('signed-row-threshold.md', 'Sufficient width for the endpoint'),
+    ('signed-row-audit.md', 'Log-free cubic width bound'),
+    ('threshold-necessity.md', 'Critical profile and necessity'),
+    ('critical-feedback.md', 'Signed feedback at critical width'),
+    ('critical-static-resolvent.md', 'Frozen critical fluctuations'),
+    ('critical-tail-audit.md', 'Measured late-time critical alias'),
     ('related-work.md', 'Related work'),
 ]
 escape = html.escape
@@ -47,6 +64,14 @@ def pandoc(args, data=None):
     if result.returncode:
         raise RuntimeError(result.stderr)
     return result.stdout
+
+
+def appendix_letter(index):
+    result = ''
+    while index:
+        index, remainder = divmod(index - 1, 26)
+        result = chr(ord('A') + remainder) + result
+    return result
 
 
 def docid(path):
@@ -153,7 +178,7 @@ def main():
             title=readable(json.loads(pandoc(['-f','markdown','-t','json'],path.read_text().splitlines()[0]))['blocks'][0]['c'][2])
             nav_sections=['<li><a href="#'+escape(ref)+'">'+escape(txt)+'</a></li>' for ref,txt in sections]
         else:
-            letter=chr(ord('A')+k-1)
+            letter=appendix_letter(k)
             nav_appendices.append(f'<li><a href="#{docid(path)}"><span>{letter}</span>{escape(label)}</a></li>')
             body=f'<div class="appendix-label">Appendix {letter}</div>'+body
         source=f'<p class="source"><a href="{escape(name)}">Markdown source</a></p>'
