@@ -28,6 +28,10 @@ For the 47 odd sizes $7\le N\le99$, Lean proves $\kappa(N)/N>0.11684$ using outw
 
 The combined theorems are `CircleFiniteMesh.all_odd_positive` and `CircleFiniteMesh.physical_limit`. The first covers every odd $N\ge3$. The second shows that for every tolerance, all sufficiently large odd grids meet it for every jointly measurable family of physical one-face histories. Theorem `physical_limit_interval` gives the displayed decimal interval in the same normalization. [Combined microscopic theorem](formal/MixedTransport.lean)
 
+## Independent kernel replay
+
+Both `leanchecker` and `leanchecker-paranoid` accepted the same 570,418,032-byte proof export built from the frozen source at `f7af390`. It contains 4,044 checked declarations across 66 local modules and 44 pinned predecessor modules, including 3,203 theorems. The local modules contribute 1,461 theorems. The verifier checked each exported theorem body, rejected unchecked proof commands and confirmed that the only axioms used were `propext`, `Classical.choice` and `Quot.sound`. The machine-readable receipt records the full export digest, toolchain and source hashes. [Verification receipt](formal/verification/receipt.json) · [Per-declaration axiom inventory](formal/verification/declarations.tsv)
+
 ## Where a further formalization would begin
 
 The next formal theorem would transfer the one-face coefficient to the fully interacting finite network at fixed $N$. It would need the convergence of the random population of neurons near a face, its joint dependence on the evolving grid residual, and the symmetry-breaking argument at the slow three-node release. An independent review of these three steps would be more valuable before committing to a full Tier 2 port. The sharp growing-grid threshold at interpolation is a separate open question about late signed dynamics. [Finite-network argument](full-network-audit.md) · [Three-node release](boundary-limit.md) · [Critical-width obstruction](critical-growing-horizon.md)
