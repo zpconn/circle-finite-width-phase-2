@@ -1,6 +1,6 @@
 # Finite-width precision of the microscopic coefficient
 
-The subsequent study reruns the same 12 held-out families with resolved crossing and sliding events, tests the original extrapolation on independent families and measures curvature at additional widths. The event-corrected historical intercept is 1.301975 [1.300126, 1.303825]. The figures below document the original experiment. [Updated precision study](n3-calibration.md)
+The subsequent study reruns the same 12 held-out families with resolved crossing and sliding events, tests the original extrapolation on independent families and measures curvature at additional widths. The event-corrected historical intercept is 1.301975 [1.300126, 1.303825]. An additional 512-family replication at the same widths separates a historical sampling deviation of −0.002179 from an ensemble extrapolation bias of −0.000561. The original physical step contributed +0.000232. The figures below document the original experiment. [Updated precision study](n3-calibration.md)
 
 The largest 24-seed direct comparison uses $N=3$, $m=8{,}388{,}608$, and Heun $h=1/64$. For $1+\cos u$ the controlled estimate is 1.29847 [1.29715, 1.29979] against the microscopic coefficient 1.304715. Both round to 1.30 at three significant figures, but the finite-width discrepancy is resolved. For the constant target the estimate is 0.691817 [0.691456, 0.692178] against 0.693173. The experimental three-digit gate remains unverified. [Single-copy and paired comparisons](results/boundary_transport_precision_summary.csv)
 

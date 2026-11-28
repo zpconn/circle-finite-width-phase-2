@@ -55,7 +55,7 @@ All four pointwise intervals cover 1.304715. The external tolerance is [1.304063
 The 2.147-billion-neuron design uses an independent cohort and makes the unrestricted three-width coefficient its primary limit comparison. At the common physical step of 1/256, the four models above predicted a direct finite-network mean of 1.304166, 1.304210, 1.304222 and 1.304194 respectively. This test compares independent, genuinely finite-network means while holding the time step fixed. [Prespecified design](n3-2b-design.md) · [Forecasts computed from the 537M cohort](results-next/n3-2b-forecasts.csv)
 
 
-## Separating the contributions to the historical gap
+## A pooled check of the historical gap
 
 The observed old-minus-reference gap can be written as a sum of four measured differences on the coefficient scale. At each endpoint of this comparison the two-width extrapolation has the same weights, $2F(4m)-F(m)$. The independent means at each width pool fresh families according to the number observed, with the available shared event corrections. A joint bootstrap preserves both shared seeds and shared time-step corrections.
 
@@ -68,3 +68,17 @@ The observed old-minus-reference gap can be written as a sum of four measured di
 | **Total historical gap** | **−0.002508** |
 
 The second term is the dominant measured difference. Its magnitude and direction are also visible in the same-step 12-versus-64 comparison. Curvature is detectable across the wider dataset, but the estimated change between these particular two-width extrapolators has an interval containing zero. Thus the data do not justify attributing most of the historical discrepancy to curvature. This decomposition uses every independent family available at each width; the 64-family, completely matched largest-width comparison above gives a slightly different point estimate. [Four-term decomposition](results-next/n3-gap-decomposition.csv) · [Joint widths and covariances](results-next/n3-joint-covariance.csv)
+
+
+## Measuring sampling fluctuation and extrapolation bias at the original widths
+
+We repeated the *same* historical two-width estimator on 512 additional independent families, using all 2,048 registered rate–width endpoints. This estimates the ensemble mean of the original estimator without fitting any new width law. At $h=1/128$ it is 1.304273. Applying the independent matched event correction gives **1.304154 [1.303833, 1.304475]**. A correction estimated by time-step halving instead gives 1.304158. The difference between these time corrections is 0.0000045.
+
+| Component of the published old-minus-reference gap | Estimate [pointwise 95%] |
+|---|---:|
+| Heun step error in the original 12 families | +0.000232 [+0.000204, +0.000264] |
+| Original 12-family estimate minus the new ensemble estimate, at the same widths and corrected step | −0.002179 [−0.003970, −0.000709] |
+| Ensemble mean of the original two-width extrapolator minus 1.304715 | −0.000561 [−0.000882, −0.000240] |
+| **Sum** | **−0.002508** |
+
+The three terms telescope on every joint bootstrap draw. Relative to the event-corrected historical deficit of 0.002740, their point estimates assign about 80% to the historical sampling fluctuation and 20% to finite-width extrapolation bias. Those percentages are descriptive and carry sampling uncertainty. The positive time-step bias concealed part of both effects. The smaller-width curvature test independently rejects a pure inverse-root description, and the separately predicted annular bias of −0.000704 is inside the interval for the measured extrapolation bias. These results identify two contributions to the old gap without assuming the entire random network has the annular law. [Fresh historical-width networks](results-next/n3-historical-precision.csv) · [Joint decomposition and numerical sensitivities](results-next/n3-historical-precision-decomposition.csv)
