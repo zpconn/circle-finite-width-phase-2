@@ -108,12 +108,14 @@ class Controls:
 
 def one_seed(task):
     m,seed,h,targets,chunk,tol,offset=task
-    if m<=0 or m%2 or chunk<1 or h<=0 or offset<0:
+    steps=(h,) if np.isscalar(h) else tuple(h)
+    if m<=0 or m%2 or chunk<1 or not steps or min(steps)<=0 or offset<0:
         raise ValueError('a positive even width, physical step, and chunk size are required')
     angle=np.arange(3)*2*np.pi/3
     x=np.column_stack((np.cos(angle),np.sin(angle)))
     labels={'1+cos':1+x[:,0],'constant':np.ones(3)}
     models=[(target,tau) for target in targets for tau in (.5,2.)]
+    fits=[(key,step) for step in steps for key in models]
     start=monotonic();half=m//2
     for threshold in [24.,48.,96.,192.]:
         handle=LIB['new'](half,x,threshold)
@@ -134,8 +136,8 @@ def one_seed(task):
             final_state=rng.bit_generator.state
             prepared=monotonic()
             certified=True
-            for target,tau in models:
-                code=LIB['fit'](handle,labels[target],tau,h,round(1027/h),tol)
+            for (target,tau),step in fits:
+                code=LIB['fit'](handle,labels[target],tau,step,round(1027/step),tol)
                 if code==-1:
                     certified=False
                     break
@@ -152,18 +154,19 @@ def one_seed(task):
                 checked(LIB['read'](handle,rows,count),'read')
             if rng.bit_generator.state!=final_state:
                 raise RuntimeError('Second pass did not reproduce the initial PCG64 stream')
-            endpoints=np.empty((len(models),6+GRIDSHELLS))
-            checked(LIB['results'](handle,endpoints,len(models)),'results')
+            endpoints=np.empty((len(fits),6+GRIDSHELLS))
+            checked(LIB['results'](handle,endpoints,len(fits)),'results')
             if not np.isfinite(endpoints).all():raise ArithmeticError('nonfinite streaming endpoint')
             data=[]
-            for key,e in zip(models,endpoints):
+            constants={key:ctrl.finish(key,labels[key[0]]) for key in models}
+            for (key,step),e in zip(fits,endpoints):
                 target,tau=key
                 time,rms,Y=e[:3]
-                b,c1,c2,flux,center=ctrl.finish(key,labels[target])
+                b,c1,c2,flux,center=constants[key]
                 Z=b*labels[target].mean()
                 adjusted=np.sqrt(m)*(9*(Y-Z)-c1-c2)-flux+center
                 radial=np.sum(e[6:])
-                row=dict(n=3,m=m,seed=seed,step=h,target=target,tau=tau,stop='tight',time=time,
+                row=dict(n=3,m=m,seed=seed,step=step,target=target,tau=tau,stop='tight',time=time,
                          rms=rms,Y=Y,Z=Z,grid_error0=e[3],grid_error1=e[4],grid_error2=e[5],
                          terminal_projection=b*e[3:6].mean(),
                          linear_control=c1,quadratic_control=c2,flux=flux,finite_center=center,
