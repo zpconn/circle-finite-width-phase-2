@@ -4,12 +4,13 @@ The preceding release's baseline is commit `5d52bdc`. Its 162-file numerical arc
 
 ## Verification
 
-The published 537M checkpoint contains 66 committed next-phase files, including the prospective 2B forecasts, the 537M figure and the historical-gap decomposition. Its inventory has SHA-256 `8fc1e8390648c4f5deb7abfc898363fc7dfeecb8431ee138007fd12905d6d949`. The 64-family 2B confirmation and the 512-family historical expectation cohort are registered follow-up runs. The all-phases verification below requires their complete endpoints and summaries.
+The completed edition contains 83 next-phase files, including the independent 2B calibration, 512-family historical-control experiment, prospective forecast checks and final figure. The SHA-256 of `archive-next.sha256` is `3b118f26ed3ac31888485f58b0bb8990cddcc9de037caec41f082aa8526ab7f4`.
 
 ```sh
 sha256sum -c archive-next.sha256
-python verify_next.py --checkpoint
 ```
+
+The historical 537M checkpoint is preserved at commit `c6c8728`, including its 66-file inventory with SHA-256 `8fc1e8390648c4f5deb7abfc898363fc7dfeecb8431ee138007fd12905d6d949`. From a checkout of that commit, `python verify_next.py --checkpoint` verifies its complete design and file hashes.
 
 Run these commands at the repository root. Set `release` to the pinned predecessor checkout at commit `5f4f35d1f3d475c6c9fe5e600e1d44f9f3a0b895`. The default verifiers check the released bytes. After regenerating outputs elsewhere, use `--replication` to check numerical design and identities while allowing different floating-point rounding, PNG bytes and measured runtime fields.
 
