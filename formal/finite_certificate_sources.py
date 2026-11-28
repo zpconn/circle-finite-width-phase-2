@@ -23,7 +23,10 @@ set_option maxHeartbeats 0
 def sources(last, blocks):
     sizes = list(range(9, last + 1, 2))
     names = [f"FiniteKappaBlock{k + 1}" for k in range(blocks)]
-    result = {}
+    result = {
+        "FiniteKappaSeven": PREFIX + "theorem passes_7 : passes 7 = true := by decide +kernel\n"
+        + "\nend CircleFiniteCertificate\n"
+    }
     for k, name in enumerate(names):
         declarations = [
             f"theorem passes_{n} : passes {n} = true := by decide +kernel\n"
@@ -75,8 +78,8 @@ if __name__ == "__main__":
     cli.add_argument("--blocks", type=int, default=6)
     cli.add_argument("--check", action="store_true")
     opts = cli.parse_args()
-    if opts.last < 9 or opts.last % 2 != 1 or opts.blocks < 1:
-        cli.error("choose an odd upper bound of at least nine and a positive block count")
+    if opts.last < 9 or opts.last % 2 != 1 or not 1 <= opts.blocks <= len(range(9, opts.last + 1, 2)):
+        cli.error("choose an odd upper bound of at least nine and a nonempty partition")
     for name, source in sources(opts.last, opts.blocks).items():
         path = BASE / (name + ".lean")
         if opts.check:
