@@ -277,6 +277,50 @@ def prediction_checks(folder, draws, full_values, full_cov, L):
     save(folder/"n3-joint-quadratic-deletions.csv",deleted)
 
 
+def billion_comparison(folder, draws):
+    tables = [raw_table(folder,nm,h) for nm,h in (("n3-width-2b",256),("n3-width-2b-h512",512),
+                                                   ("n3-width-2b-h1024",1024))]
+    base = range(196,260)
+    for rows,ids in zip(tables,(base,range(196,204),range(196,200))):
+        expected = {(m,s,tau) for m in (2**27,2**29,2**31) for s in ids for tau in (.5,2.)}
+        if set(rows)!=expected:
+            raise ValueError("Incomplete 2B validation stratum")
+    cohorts = []
+    for ids in (range(196,200),range(200,204),range(204,260)):
+        arr = np.zeros((len(ids),1,2))
+        for k,seed in enumerate(ids):
+            coarse = full(tables[0],2**31,seed)
+            arr[k,0,:] = len(ids)/64*coarse
+            if seed < 204:
+                fine = full(tables[1],2**31,seed)
+                arr[k,0,0] += 2*(fine-coarse)*len(ids)/8
+                arr[k,0,1] += (fine-coarse)*len(ids)/8
+                if seed < 200:
+                    finest = full(tables[2],2**31,seed)
+                    arr[k,0,1] += 2*(finest-fine)
+        cohorts.append(arr)
+    testing,_ = resample(cohorts,draws,np.random.default_rng(396538))
+    training,_ = strata(folder)
+    raw, cov0 = resample(training,draws,np.random.default_rng(733159))
+    samples, cov = curve(raw,cov0,"corrected")
+    L = next(float(r["total"]) for r in read(folder/"n3-radial-log.csv")
+             if r["target"]=="1+cos" and r["rate"]=="paired")
+    result = []
+    for row in read(folder/"n3-joint-forecast-2b.csv"):
+        model = row["model"]
+        keep = WIDTHS>=int(row["min_m"])
+        pred = extrapolate(samples[:,keep],cov[np.ix_(keep,keep)],WIDTHS[keep],model,L,2**31)
+        np.testing.assert_allclose(pred[0],float(row["predicted"]),rtol=0,atol=1e-13)
+        for j,scheme in enumerate(("h0_from_h512","h0_from_h1024")):
+            obs = testing[:,0,j]
+            diff = obs-pred
+            lo,hi = np.quantile(diff[1:],[.025,.975])
+            result.append(dict(model=model,min_m=row["min_m"],scheme=scheme,training_families=416,
+                               test_families=64,predicted=pred[0],observed=obs[0],difference=diff[0],
+                               difference_lo=lo,difference_hi=hi))
+    save(folder/"n3-joint-2b-comparison.csv",result)
+
+
 def study(folder, draws):
     groups, counts = strata(folder)
     raw, joint_cov = resample(groups,draws,np.random.default_rng(733159))
@@ -313,5 +357,9 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--folder",type=Path,default=Path("results-next"))
     parser.add_argument("--draws",type=int,default=7999)
+    parser.add_argument("--stage",choices=("fit","validate-2b"),default="fit")
     args=parser.parse_args()
-    study(args.folder,args.draws)
+    if args.stage=="validate-2b":
+        billion_comparison(args.folder,args.draws)
+    else:
+        study(args.folder,args.draws)
