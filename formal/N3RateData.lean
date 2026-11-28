@@ -1,7 +1,10 @@
-import CircleKernelIdentification
+module
+public import CircleKernelIdentification
+import all CircleKernelIdentification
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Tactic
 
+public section
 noncomputable section
 open Real CircleKernelIdentification
 namespace CircleFiniteWidth.N3RateData
