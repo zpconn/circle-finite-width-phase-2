@@ -138,6 +138,32 @@ theorem population_eq_sum {J : Type*} [Fintype J] (σ : ℝ → ℝ) (hσ : Cont
     apply Continuous.intervalIntegrable
     fun_prop
 
+theorem circleFeature_continuous {σ : ℝ → ℝ} (hσ : Continuous σ) :
+    Continuous (circleFeature σ) := by
+  let f := fun (w : ℝ × ℝ) (θ : ℝ) => σ (w.1*cos θ+w.2*sin θ)
+  have hf : Continuous f.uncurry := by unfold f Function.uncurry; fun_prop
+  have h := continuous_parametric_integral_of_continuous (μ:=MeasureTheory.volume) hf
+    (isCompact_Icc (a:=(0:ℝ)) (b:=2*π))
+  have eq (w : ℝ × ℝ) : circleFeature σ w =
+      (∫ θ in Set.Icc (0:ℝ) (2*π), f w θ)/(2*π) := by
+    unfold circleFeature f
+    rw [intervalIntegral.integral_of_le (by positivity : (0:ℝ) ≤ 2*π), MeasureTheory.integral_Icc_eq_integral_Ioc]
+  simp_rw [funext eq]
+  exact h.div_const _
+
+theorem population_tendsto {J : Type*} [Fintype J] {σ : ℝ → ℝ} (hσ : Continuous σ)
+    (scale : ℝ) {a : ℝ → J → ℝ} {w : ℝ → J → ℝ × ℝ}
+    {a₀ : J → ℝ} {w₀ : J → ℝ × ℝ}
+    (ha : ∀ j, Filter.Tendsto (fun t => a t j) Filter.atTop (nhds (a₀ j)))
+    (hw : ∀ j, Filter.Tendsto (fun t => w t j) Filter.atTop (nhds (w₀ j))) :
+    Filter.Tendsto (fun t => population σ scale (a t) (w t)) Filter.atTop
+      (nhds (population σ scale a₀ w₀)) := by
+  simp_rw [population_eq_sum σ hσ]
+  apply Filter.Tendsto.const_mul
+  apply tendsto_finsetSum
+  intro j _
+  exact (ha j).mul (((circleFeature_continuous hσ).tendsto (w₀ j)).comp (hw j))
+
 /-- A pointwise comparison that retains the paired readout cancellation. -/
 theorem signed_contribution {a₁ a₂ F₁ F₂ A g E B : ℝ}
     (hA : A ≤ a₁) (hA0 : 0 ≤ A) (hg : g ≤ F₁-F₂) (hg0 : 0 ≤ g)
