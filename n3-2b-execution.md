@@ -8,13 +8,13 @@ Python integers count triples, offsets and static-control block sizes. The strea
 
 ## Reduction and termination tests
 
-Production computes the float64 Heun dynamics using the certified far-neuron Gram matrices and explicitly evolved near-neuron states. For the population readout it recovers the signed within-pair norm difference as a difference of squared norms divided by the sum of the two norms. It accumulates the pair totals and the radial shells in long double. Static control moments use float64 BLAS reductions in chunks of 65,536 and exactly 64 statistical blocks. The microscopic flux uses a separate chunked sum.
+Production computes the float64 Heun dynamics using the certified far-neuron Gram matrices and explicitly evolved near-neuron states. Initial permanent-mask Gram entries use sequential float64 addition. For the population readout it recovers the signed within-pair norm difference as a difference of squared norms divided by the sum of the two norms. It accumulates the pair totals and the radial shells in long double. Static control moments use float64 BLAS reductions in chunks of 65,536 and exactly 64 statistical blocks. The microscopic flux uses a separate chunked sum.
 
 An independent arithmetic replay on width $2^{31}$, families 196 and 197 at $h=1/256$, changes four numerical operations together. It accumulates the initial permanent-mask Gram matrices in extended precision, sums the block-end residual directly in extended precision, and measures the population endpoint through the two signed products $a_+\|w_+\|+a_-\|w_-\|$ using extended-precision norms and accumulation. It uses chunks of 32,749 and accumulates the BLAS chunk sums and microscopic flux in extended precision. The ordinary Heun stages still use float64. On this platform long double has at least 64 significand bits. The comparison covers the complete training and readout pipeline and preserves all four paired endpoints. The per-component differences give observed sensitivities for these two draws.
 
 The stopping rule checks training RMS at each certified block boundary. The first checkpoint at or below $10^{-13}$ and the physical horizon $H=1027$ are both possible terminal endpoints. The reported projection $p r=b\,\overline{f-y}$ uses the population kernel projection for the chosen rate. Subtracting $9\sqrt m\,p r$ gives the projected coefficient diagnostic. The termination table compares the direct and projected late endpoints per width and for both extrapolation functionals.
 
-The four arithmetic reference endpoints took 264.4 seconds with two workers. Maximum reported process RSS was 530 MiB. The observed component differences were
+The four arithmetic reference endpoints took 264.4 seconds with two workers. Maximum reported process RSS was 530 MiB. The x86-64 replay used GCC 13.3.0, NumPy 2.5.2, SciPy 1.18.1 and 64 significand bits for long double. Rebuilding ordinary production mode after adding the alternate reductions reproduced the previously archived raw-array comparison byte for byte through $2^{23}$ neurons. The observed component differences were
 
 | Coefficient-scale comparison | Maximum absolute change |
 |---|---:|
@@ -27,6 +27,16 @@ The four arithmetic reference endpoints took 264.4 seconds with two workers. Max
 | Projection-corrected fast-minus-slow contrast | $4.435\times10^{-8}$ |
 
 Family 196 at the slow rate reached $H=1027$ with RMS $1.558\times10^{-13}$ in production. The extended residual calculation stopped at $t=123.9375$ with RMS $4.369\times10^{-14}$. Its direct adjusted coefficient changed by $5.384\times10^{-8}$. Family 197 stopped at the same times for both numerical reductions. The raw endpoint and control components in these four examples reach magnitudes of 1.61 and 2.19 on the coefficient scale. The paired reduction comparison is empirical for these two families. [Four complete replays](results-next/n3-width-2b-reductions.csv) · [component differences](results-next/n3-2b-reduction-differences.csv)
+
+## Completed endpoints
+
+| Physical step | Matched families | Rate/width endpoints | Reached $H$ | Largest RMS | Largest $9\sqrt m\,|pr|$ |
+|---|---:|---:|---:|---:|---:|
+| 1/256 | 64 | 384 | 21 | $1.997\times10^{-13}$ | $4.607\times10^{-8}$ |
+| 1/512 | 8 | 48 | 4 | $1.476\times10^{-13}$ | $3.978\times10^{-8}$ |
+| 1/1024 | 4 | 24 | 1 | $1.678\times10^{-13}$ | $4.779\times10^{-8}$ |
+
+All 456 endpoints enter the numerical checks. At $h=1/256$, zero endpoints capped at $2^{27}$, four capped at $2^{29}$ and seventeen capped at $2^{31}$. The largest absolute projection among the 17 capped $2^{31}$ endpoints is $4.607\times10^{-8}$ on the coefficient scale. The paired $2^{31}$ mean changes from 1.3042251372 to 1.3042251453 when the terminal projection is subtracted. The uncorrected three-width free-annular mean is 1.3049008384, and terminal projection gives 1.3049008525. Across the 64 individual three-width contrasts the maximum absolute adjustment is $2.219\times10^{-7}$. Step refinements involve nested subsets; the [calibration analysis](n3_billion_validation.py) computes matched changes and their uncertainty. [Full stopping and projection table](results-next/n3-2b-termination.csv)
 
 ## Replay
 
