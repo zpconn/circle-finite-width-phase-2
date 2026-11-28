@@ -460,23 +460,31 @@ own primitives and the actual shared hitting time h. -/
 def transit (A B : ℝ → ℝ) (h t : ℝ) : ℝ :=
   if t < h then A t-A h else B t-B h
 
-theorem transit_solves {A B : ℝ → ℝ} {l r h t : ℝ}
-    (ha : StrictMono A) (hb : StrictMono B)
+theorem transit_solves_on {A B : ℝ → ℝ} {l r h t : ℝ}
+    {S : Set ℝ} (hh : h ∈ S) (hpos : t ∈ S)
+    (ha : StrictMonoOn A S) (hb : StrictMonoOn B S)
     (hA : HasDerivAt A l t) (hB : HasDerivAt B r t) (ht : t ≠ h) :
     SolvesAt l r (transit A B h) (phaseGate 0 1 h) t := by
   rcases lt_or_gt_of_ne ht with hn | hp
   · refine ⟨?_, ?_⟩
-    · simpa [transit, phaseGate, hn] using gate_neg (sub_neg.mpr (ha hn))
+    · simpa [transit, phaseGate, hn] using gate_neg (sub_neg.mpr (ha hpos hh hn))
     · simp only [phaseGate, ite_eq_left hn, normalVelocity, sub_zero, one_mul, zero_mul, add_zero]
       apply (hA.sub_const (A h)).congr_of_eventuallyEq
       filter_upwards [gt_mem_nhds hn] with x hx
       simp [transit, hx]
   · refine ⟨?_, ?_⟩
-    · simpa [transit, phaseGate, hp.not_gt] using gate_pos (sub_pos.mpr (hb hp))
+    · simpa [transit, phaseGate, hp.not_gt] using gate_pos (sub_pos.mpr (hb hh hpos hp))
     · simp only [phaseGate, ite_eq_right hp.not_gt, normalVelocity, sub_self, zero_mul, one_mul, zero_add]
       apply (hB.sub_const (B h)).congr_of_eventuallyEq
       filter_upwards [lt_mem_nhds hp] with x hx
       simp [transit, hx.not_gt]
+
+theorem transit_solves {A B : ℝ → ℝ} {l r h t : ℝ}
+    (ha : StrictMono A) (hb : StrictMono B)
+    (hA : HasDerivAt A l t) (hB : HasDerivAt B r t) (ht : t ≠ h) :
+    SolvesAt l r (transit A B h) (phaseGate 0 1 h) t :=
+  transit_solves_on (S := Set.univ) (Set.mem_univ _) (Set.mem_univ _)
+    (ha.strictMonoOn Set.univ) (hb.strictMonoOn Set.univ) hA hB ht
 
 /-- Exact projected integrand on a sign-stable attracting sector when the
 symmetric and antisymmetric cumulative displacements are Q and V. -/
@@ -645,23 +653,31 @@ theorem strip_hit_exists {F : ℝ → ℝ} {t z : ℝ} (ht : 0 ≤ t) (hm : Stri
 def transitBack (A B : ℝ → ℝ) (h t : ℝ) : ℝ :=
   if t<h then B h-B t else A h-A t
 
-theorem transitBack_solves {A B : ℝ → ℝ} {l r h t : ℝ}
-    (ha : StrictMono A) (hb : StrictMono B)
+theorem transitBack_solves_on {A B : ℝ → ℝ} {l r h t : ℝ}
+    {S : Set ℝ} (hh : h ∈ S) (hpos : t ∈ S)
+    (ha : StrictMonoOn A S) (hb : StrictMonoOn B S)
     (hA : HasDerivAt A l t) (hB : HasDerivAt B r t) (ht : t ≠ h) :
     SolvesAt (-l) (-r) (transitBack A B h) (phaseGate 1 0 h) t := by
   rcases lt_or_gt_of_ne ht with hn | hp
   · refine ⟨?_, ?_⟩
-    · simpa [transitBack, phaseGate, hn] using gate_pos (sub_pos.mpr (hb hn))
+    · simpa [transitBack, phaseGate, hn] using gate_pos (sub_pos.mpr (hb hpos hh hn))
     · simp only [phaseGate, ite_eq_left hn, normalVelocity, sub_self, zero_mul, one_mul, zero_add]
       apply (hB.const_sub (B h)).congr_of_eventuallyEq
       filter_upwards [gt_mem_nhds hn] with x hx
       simp [transitBack,hx]
   · refine ⟨?_, ?_⟩
-    · simpa [transitBack, phaseGate, hp.not_gt] using gate_neg (sub_neg.mpr (ha hp))
+    · simpa [transitBack, phaseGate, hp.not_gt] using gate_neg (sub_neg.mpr (ha hh hpos hp))
     · simp only [phaseGate, ite_eq_right hp.not_gt, normalVelocity, sub_zero, one_mul, zero_mul, add_zero]
       apply (hA.const_sub (A h)).congr_of_eventuallyEq
       filter_upwards [lt_mem_nhds hp] with x hx
       simp [transitBack,hx.not_gt]
+
+theorem transitBack_solves {A B : ℝ → ℝ} {l r h t : ℝ}
+    (ha : StrictMono A) (hb : StrictMono B)
+    (hA : HasDerivAt A l t) (hB : HasDerivAt B r t) (ht : t ≠ h) :
+    SolvesAt (-l) (-r) (transitBack A B h) (phaseGate 1 0 h) t :=
+  transitBack_solves_on (S := Set.univ) (Set.mem_univ _) (Set.mem_univ _)
+    (ha.strictMonoOn Set.univ) (hb.strictMonoOn Set.univ) hA hB ht
 
 theorem phasePath_ac (l r h a b : ℝ) : AbsolutelyContinuousOnInterval (phasePath l r h) a b := by
   have hsub : LipschitzWith 1 (fun x : ℝ => x-h) := by
@@ -787,5 +803,27 @@ theorem inward_unique {a b : ℝ} (hab : a ≤ b) {X Y G H l r : ℝ → ℝ}
   have h := inward_contraction hab hX hY he
   rw [h0, sub_self] at h
   nlinarith [sq_nonneg (X b-Y b)]
+
+/-- Local versions for one sign-stable window of a piecewise flow. -/
+theorem through_positive_label_on {A : ℝ → ℝ} {S : Set ℝ} {h t : ℝ}
+    (hm : StrictMonoOn A S) (hh : h ∈ S) (htm : t ∈ S) :
+    crossPlus (A t) (-(A h)) = phaseGate 0 1 h t := by
+  by_cases ht : t < h
+  · simp [crossPlus, phaseGate, ht, not_le.mpr (hm htm hh ht)]
+  · simp [crossPlus, phaseGate, ht, hm.monotoneOn hh htm (le_of_not_gt ht)]
+
+theorem through_negative_label_on {B : ℝ → ℝ} {S : Set ℝ} {h t : ℝ}
+    (hm : StrictMonoOn B S) (hh : h ∈ S) (htm : t ∈ S) :
+    crossMinus (B t) (B h) = phaseGate 1 0 h t := by
+  by_cases ht : t < h
+  · simp [crossMinus, phaseGate, ht, hm htm hh ht]
+  · simp [crossMinus, phaseGate, ht, not_lt.mpr (hm.monotoneOn hh htm (le_of_not_gt ht))]
+
+theorem strip_hit_exists_on {F : ℝ → ℝ} {t z : ℝ} (ht : 0 ≤ t)
+    (hm : StrictMonoOn F (Icc 0 t)) (hc : ContinuousOn F (Icc 0 t))
+    (h0 : F 0 = 0) (hz : z ∈ Icc 0 (F t)) :
+    ∃! h, h ∈ Icc 0 t ∧ F h = z := by
+  obtain ⟨h, hh, he⟩ := intermediate_value_Icc ht hc (h0 ▸ hz)
+  exact ⟨h, ⟨hh,he⟩, fun x hx => hm.injOn hx.1 hh (hx.2.trans he.symm)⟩
 
 end CircleKink
