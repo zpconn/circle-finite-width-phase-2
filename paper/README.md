@@ -25,3 +25,28 @@ and the screen and print rules in `edition.css`. The builder fails on Pandoc
 conversion warnings, broken local paths and internal links, and duplicate
 document IDs. Rebuilding identical sources with the same Pandoc version
 produces identical output.
+
+## Portable PDF
+
+The [released PDF](../paper.pdf) contains tagged text and mathematics, an
+outline, internal appendix destinations, and A4 pagination. Source and data
+annotations use repository-relative URIs. Keep the PDF at the repository
+root to open these links in a reader that permits local file links.
+Public literature links retain their HTTPS destinations.
+
+The optional release command rebuilds the HTML, prints it locally with
+Chromium, and rewrites the generated file-URI annotations. It requires
+Pandoc, Chromium or `chrome-headless-shell`, and Python with `pypdf` 6.
+The release used pypdf 6.7.5. The command detects common Chromium executable
+names or accepts a path via `--chromium`. For a host that requires
+Chromium’s no-sandbox mode, pass `--no-sandbox` explicitly.
+
+```sh
+python3 paper/build_pdf.py
+```
+
+The PDF build checks every page’s paper size, preserves the named
+destinations and print outline, checks the accessibility structure,
+and verifies that each relative source/data target exists. The build
+prints current page and link counts. Font and pagination details can
+vary across browser versions and installed fonts.

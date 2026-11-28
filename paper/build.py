@@ -33,6 +33,9 @@ SOURCES = [
     ('gaussian_kink.md', 'Gaussian coefficient integration'),
     ('boundary_control_check.md', 'Finite-width control'),
     ('boundary_transport_precision.md', 'Coefficient precision'),
+    ('target-generality.md', 'Target generality'),
+    ('threshold-critical.md', 'Critical-scale gate changes'),
+    ('nonlinear-continuum.md', 'Nonlinear continuum validation'),
     ('related-work.md', 'Related work'),
 ]
 escape = html.escape
