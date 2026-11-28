@@ -1,5 +1,22 @@
 # Reproducing the circle-grid study
 
+## Obtain the release and predecessor
+
+The current study is in the private `zpconn/circle-finite-width-phase-2` repository. Its default branch is `main`. Use Git credentials with read access to that repository. The scientific predecessor is the public `zpconn/layer-rate-bias` repository. The following setup checks out the pinned predecessor and defines its absolute path for both numerical and Lean verifiers.
+
+```sh
+study_root=$(mktemp -d)
+git clone https://github.com/zpconn/circle-finite-width-phase-2.git "$study_root/circle-finite-width-phase-2"
+git clone https://github.com/zpconn/layer-rate-bias.git "$study_root/layer-rate-bias"
+release="$study_root/layer-rate-bias"
+git -C "$release" checkout --detach 5f4f35d1f3d475c6c9fe5e600e1d44f9f3a0b895
+export CIRCLE_PREDECESSOR="$release"
+cd "$study_root/circle-finite-width-phase-2"
+git rev-parse HEAD
+```
+
+For the original shared workspace, use `release=$(realpath ../white-box-undetectable-structure/release/layer-rate-bias)` at the research repository root, and export `CIRCLE_PREDECESSOR="$release"`. The pinned checkout contains both `$release/layer-rates/width-runs.csv` and `$release/formal/lean-toolchain`. Record the current study commit printed by `git rev-parse HEAD` when reporting a replay.
+
 ## Inspect the released archive
 
 Run these commands from the repository root. The first command needs Python's standard library. It checks the requested widths, grids, seeds, targets, activation parameters, learning rates and refinements. It recomputes paired contrasts, checks matched initializations, verifies selected cell estimates against the seed data and compares the stored numerical artifacts with their SHA-256 inventory. The inventory covers every result CSV, NPZ, PNG and the separately archived reference and legacy tables. The full audit rejects a new result CSV until its design or summary has been checked. A valid inventory establishes byte identity to this archive. The semantic checks and independent solver comparisons test different properties of those bytes.
@@ -13,15 +30,12 @@ The second command compiles the training and boundary-transport C++ solvers in a
 
 ## Regenerate in a fresh directory
 
-Use a separate copy of the code with an empty `results` directory. Some producers open raw files exclusively and others overwrite their specified path. The following setup copies the committed code, creates the output tree and checks out the exact first-study revision used for the baseline. Set `release` to an existing checkout of that revision if available.
+Use a separate copy of the code with an empty `results` directory. Some producers open raw files exclusively and others overwrite their specified path. With the pinned `release` variable set above, the following setup copies the research code and creates its output tree.
 
 ```sh
 study=$(mktemp -d)
 mkdir -p "$study/followup"
 git archive HEAD | tar -x -C "$study/followup" --exclude='results'
-git clone https://github.com/zpconn/layer-rate-bias.git "$study/layer-rate-bias"
-git -C "$study/layer-rate-bias" checkout --detach 5f4f35d1f3d475c6c9fe5e600e1d44f9f3a0b895
-release="$study/layer-rate-bias"
 cd "$study/followup"
 mkdir -p results/1c results/1d
 python3.12 -m venv .venv
