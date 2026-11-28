@@ -83,6 +83,7 @@ OPTIONAL_FIELDS = {
     "n3_event_multiface": {"indices"},
     "n3_step_ratios": {"lo", "hi"},
 }
+OPTIONAL_FIELDS["n3-joint-2b-refits"] = OPTIONAL_FIELDS["n3-joint-fits"]
 BRIDGE_LAWS = ("mirrored", "constant", "nonconstant", "constant_first", "full")
 
 
@@ -467,6 +468,56 @@ def curvature():
     require(joint["df1"] == 3 and joint["df2"] == 253 and joint["bootstrap_draws"] == 19999, joint)
 
 
+def check_gls(mw, mod, means, K, row, log_coefficient):
+    m = mw[0]
+
+    def product_sum(x, y):
+        return math.fsum(a * b for a, b in zip(x, y))
+
+    def factor(K):
+        L = [[0.0] * len(K) for _ in K]
+        for i in range(len(K)):
+            for j in range(i + 1):
+                v = K[i][j] - product_sum(L[i][:j], L[j][:j])
+                L[i][j] = math.sqrt(v) if i == j else v / L[j][j]
+        return L
+
+    def forward(L, y):
+        out = []
+        for i, v in enumerate(y):
+            out.append((v - product_sum(out, L[i])) / L[i][i])
+        return out
+
+    L = factor(K)
+    base = [math.sqrt(m / w) for w in mw]
+    x = [[1.0] * len(mw), base]
+    if mod == "log_only":
+        x[1] = [b * math.log(math.sqrt(w)) for b, w in zip(base, mw)]
+    if mod == "free_power":
+        x[1] = [(m / w) ** row["gamma"] for w in mw]
+    if mod in ("log_linear", "log_linear_quadratic"):
+        x.append([b * math.log(math.sqrt(w / m)) for b, w in zip(base, mw)])
+    if mod in ("quadratic", "log_linear_quadratic"):
+        x.append([b * b for b in base])
+    cols = [forward(L, v) for v in x]
+    response = forward(
+        L,
+        [
+            means[w]
+            - (log_coefficient * math.log(math.sqrt(w)) / math.sqrt(w) if mod == "annular_log" else 0.0)
+            for w in mw
+        ],
+    )
+    C = factor([[product_sum(u, v) for v in cols] for u in cols])
+    rhs = forward(C, [product_sum(v, response) for v in cols])
+    beta = [0.0] * len(C)
+    for j in reversed(range(len(C))):
+        beta[j] = (rhs[j] - sum(C[i][j] * beta[i] for i in range(j + 1, len(C)))) / C[j][j]
+    near(row["intercept"], beta[0], atol=6e-8)
+    chi = sum((v - product_sum([col[i] for col in cols], beta)) ** 2 for i, v in enumerate(response))
+    near(row["chi2"], chi, atol=2e-7, rtol=1e-6)
+
+
 def joint_width():
     ws = tuple(2**i for i in range(15, 30, 2))
     schemes = ("heun", "corrected", "physical_low")
@@ -513,8 +564,21 @@ def joint_width():
     for (sc, m, k), r in cov.items():
         near(r["covariance"], cov[sc, k, m]["covariance"], atol=1e-15)
         near(r["correlation"], r["covariance"] / cells[sc, m]["se"] / cells[sc, k]["se"])
+    log_coefficient = next(
+        r["total"]
+        for r in read(NEXT / "n3-radial-log.csv")
+        if r["rate"] == "paired" and r["target"] == "1+cos"
+    )
     for (sc, lo, model), r in fits.items():
         widths = ws[ws.index(lo) :]
+        check_gls(
+            widths,
+            model,
+            {m: cells[sc, m]["mean"] for m in widths},
+            [[cov[sc, i, j]["covariance"] for j in widths] for i in widths],
+            r,
+            log_coefficient,
+        )
         require(
             r["parameters"] == pars[model]
             and r["nwidth"] == len(widths)
@@ -825,6 +889,58 @@ def high_width(forecasts_only=False):
         near(r["predicted"], prospect[lo, model]["predicted"])
         near(r["difference"], r["observed"] - r["predicted"])
 
+    # Independent GLS checks for the secondary nine-width fit, using the archived selected free exponent.
+    nine = tuple(2**p for p in range(15, 32, 2))
+    rates = ("h0_from_h512", "h0_from_h1024")
+    pre = {r["m"]: r for r in read(NEXT / "n3-joint-widths.csv") if r["scheme"] == "corrected"}
+    post = keyed("n3-joint-2b-refit-widths", ("scheme", "m"), product(rates, nine))
+    matrix = keyed(
+        "n3-joint-2b-refit-covariance", ("scheme", "m", "other_m"), product(rates, nine, nine)
+    )
+    for (scheme, m), r in post.items():
+        n0 = pre[m]["amplitude_families"] if m in pre else 0
+        n1 = 64 if m in ws else 0
+        require(r["amplitude_families"] == n0 + n1, (scheme, m))
+        means = ([n0 * pre[m]["mean"]] if n0 else []) + (
+            [n1 * cals[f"direct_{m}", scheme]["estimate"]] if n1 else []
+        )
+        near(r["mean"], sum(means) / (n0 + n1))
+        near(r["se"] ** 2, matrix[scheme, m, m]["covariance"], atol=1e-15)
+    for (scheme, m, k), r in matrix.items():
+        near(r["covariance"], matrix[scheme, k, m]["covariance"], atol=1e-15)
+        near(r["correlation"], r["covariance"] / post[scheme, m]["se"] / post[scheme, k]["se"])
+    pars = {
+        "inverse_root": 2,
+        "quadratic": 3,
+        "free_power": 3,
+        "log_only": 2,
+        "log_linear": 3,
+        "annular_log": 2,
+        "log_linear_quadratic": 4,
+    }
+    fit = keyed(
+        "n3-joint-2b-refits",
+        ("scheme", "min_m", "model"),
+        [
+            (k, m, mod)
+            for k, m, mod in product(rates, nine[:7], pars)
+            if len(nine) - nine.index(m) > pars[mod]
+        ],
+    )
+
+    for (scheme, m, mod), row in fit.items():
+        mw = nine[nine.index(m) :]
+        check_gls(
+            mw,
+            mod,
+            {w: post[scheme, w]["mean"] for w in mw},
+            [[matrix[scheme, i, j]["covariance"] for j in mw] for i in mw],
+            row,
+            log_coefficient,
+        )
+        require(
+            row["dof"] == len(mw) - pars[mod] and 0 <= row["bootstrap_gof_p"] <= 1, (scheme, m, mod)
+        )
     reference = 1.3047150202
     gate = keyed("n3-2b-gate", ("reference", "relative_margin"), [(reference, 0.0005)])[
         reference, 0.0005
