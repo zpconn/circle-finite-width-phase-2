@@ -66,4 +66,4 @@ Write $L_N$ for the expected paired change of the two aliases between $T$ and in
 
 $$ \limsup_{T\to\infty}\limsup_{N\to\infty}|L_N(T)+G_N|<P(c). $$
 
-In particular a vanishing signed tail and vanishing terminal grid error imply the exact endpoint profile. The slow-mode gap is of order $N^{-2}$, and neither (3) nor the cutoff feedback estimate is uniform through that time scale. The proof here settles the signed feedback on bounded intervals, leaving the terminal condition open for every fixed positive ratio.
+In particular a vanishing signed tail and vanishing terminal grid error imply the exact endpoint profile. The slow-mode gap is of order $N^{-2}$, and neither (3) nor the cutoff feedback estimate is uniform through that time scale. A quantitative form of the feedback estimate reaches deterministic times $C\log(2N)\le T_N\le N^{1/20}$ and proves convergence of the full signed slope there. Controlling the subsequent motion to interpolation at fixed positive ratio remains open. [Growing-time theorem](critical-growing-horizon.md) · [Measured late-time change](critical-tail-audit.md)
