@@ -11,7 +11,7 @@ python3 formal/build.py --check /tmp/scratch.lean
 
 The incremental command loads editor objects for prerequisite predecessor modules. New objects and dependency fingerprints live under `formal/.build/lean/`. `--build-dir DIR` selects an isolated directory. The wrapper rebuilds local imports, locks individual module writers, promotes successful compiler outputs and treats compiler warnings as errors when installing a module.
 
-For a clean kernel replay, run the following command. `--workers` controls concurrent frontend compilations. The two kernel checkers run sequentially on the same exported proof stream.
+For a clean kernel replay, run the following command. `--workers` controls concurrent frontend compilations. Both kernel checkers read the same immutable exported proof stream concurrently. Set `--checker-workers 1` to replay them sequentially with lower peak memory use.
 
 ```sh
 python3 formal/verify.py --workers 4 --report formal/verification

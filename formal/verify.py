@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 from build import FORMAL, PIN, TOOLCHAIN, configuration, imports
 
@@ -32,7 +33,7 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def verify(predecessor, roots, report, workers):
+def verify(predecessor, roots, report, workers, checker_workers):
     with tempfile.TemporaryDirectory(prefix="circle-tier1-replay-") as tmp:
         work = Path(tmp)
         pkg, stage, lib, bin_dir, env = configuration(predecessor, work / "build")
@@ -105,10 +106,12 @@ def verify(predecessor, roots, report, workers):
             target = work / rel
             target.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(path, target)
-        snapshots = {m: digest(p) for m, p in sources.items()}
+        snapshots = {m: digest(proof / (m + ".lean")) for m in sources}
 
         def run(args, output):
-            print(" ".join(map(str, args[:2])), flush=True)
+            name = output.name
+            print(f"Starting {name}", flush=True)
+            started = time.monotonic()
             with output.open("wb") as fp:
                 done = subprocess.run(args, cwd=proof, env=env, stdout=fp, stderr=subprocess.PIPE)
             if done.returncode:
@@ -120,6 +123,7 @@ def verify(predecessor, roots, report, workers):
                 raise RuntimeError(tail + "\n" + done.stderr.decode(errors="replace")[-7000:])
             if done.stderr:
                 print(done.stderr.decode(errors="replace").strip(), flush=True)
+            print(f"Finished {name} in {time.monotonic()-started:.1f}s", flush=True)
 
         def build(n):
             run(
@@ -180,8 +184,11 @@ def verify(predecessor, roots, report, workers):
         export = work / "proofs.ndjson"
         run([bin_dir / "leanexport", *mods, "--", *export_roots], export)
         axioms = old.check_export(export, export_roots)
-        for checker in ("leanchecker", "leanchecker-paranoid"):
+        def replay(checker):
             run([bin_dir / checker, "--from-export", export], logs / (checker + ".log"))
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=checker_workers) as pool:
+            list(pool.map(replay, ("leanchecker", "leanchecker-paranoid")))
         if any(digest(p) != snapshots[m] for m, p in sources.items()):
             raise ValueError("A source changed during verification")
         receipt = dict(
@@ -215,6 +222,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--predecessor", type=Path)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--checker-workers", type=int, choices=(1, 2), default=2,
+                   help="number of kernels replaying the immutable export concurrently")
     p.add_argument("--report", type=Path, default=FORMAL / "verification")
     p.add_argument("--modules", nargs="+", help="run a partial audit into a separate report directory")
     a = p.parse_args()
@@ -225,4 +234,5 @@ if __name__ == "__main__":
         a.modules or sorted({p.stem for p in FORMAL.glob("*.lean")} | set(TIER)),
         a.report,
         a.workers,
+        a.checker_workers,
     )
