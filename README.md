@@ -2,6 +2,8 @@
 
 Changing the hidden-layer learning rate of a two-layer ReLU network changes its mean prediction between training points on a circle. With mirrored Gaussian initialization and labels $1+\cos u$, moving ReLU gates produce a **positive deterministic shortfall of order $1/\sqrt m$** relative to the infinite-width kernel. This repository contains the research manuscript, proofs, raw experiments and reproduction scripts.
 
+The experiments and Lean proofs use the predecessor in `white-box-undetectable-structure/release/layer-rate-bias/`, pinned at `5f4f35d`. The original solver and all seven archived predecessor tables are covered by the replay. [Pinned predecessor](https://github.com/zpconn/layer-rate-bias/tree/5f4f35d1f3d475c6c9fe5e600e1d44f9f3a0b895) · [Reproduction](REPRODUCE-next.md) · [Machine-checked results](tier-one.md)
+
 For width $m$ and grid size $N$, the measured response is $D=N^2(Y_{1/2}-Y_2)$ and the predictor is the initial deficit $X=1-Q_N f_0$. The signed reference shortfall is $S=c_N-\mathbb E[XD]/\mathbb E[X^2]$. Under mirrored initialization $X=1$. Each fixed odd $N\ge3$ then has a strictly positive limiting coefficient $\kappa(N)=\lim_{m\to\infty}\sqrt m\,S$. Its ratio to $N$ tends to 0.539304308606. For constant labels, the coefficient instead tends to 0.813914762858. [Fixed-grid derivation](boundary-limit.md) · [Large-grid calculation and positivity certificates](large_n.md) · [Simultaneous grid and width limits](uniform-width.md)
 
 [Manuscript PDF](paper.pdf) · [Offline HTML with proof appendices](paper.html) · [Manuscript source](manuscript.md) · [Reproduction instructions](REPRODUCE.md) · [Original research brief](OBJECTIVE.md) · [Phase 2 objectives](NEXT-OBJECTIVE.md)

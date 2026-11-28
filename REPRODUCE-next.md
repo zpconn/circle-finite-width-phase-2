@@ -12,7 +12,7 @@ sha256sum -c archive-next.sha256
 
 The historical 537M checkpoint is preserved at commit `c6c8728`, including its 66-file inventory with SHA-256 `8fc1e8390648c4f5deb7abfc898363fc7dfeecb8431ee138007fd12905d6d949`. From a checkout of that commit, `python verify_next.py --checkpoint` verifies its complete design and file hashes.
 
-Run these commands at the repository root. Set `release` to the pinned predecessor checkout at commit `5f4f35d1f3d475c6c9fe5e600e1d44f9f3a0b895`. The default verifiers check the released bytes. After regenerating outputs elsewhere, use `--replication` to check numerical design and identities while allowing different floating-point rounding, PNG bytes and measured runtime fields.
+Run these commands at the repository root. Set `release` to the pinned predecessor checkout at commit `5f4f35d1f3d475c6c9fe5e600e1d44f9f3a0b895`. The default verifiers check the released bytes. After regenerating outputs elsewhere, use `--replication` to check numerical design and identities while allowing different floating-point rounding, PNG bytes and measured runtime fields. [Checkout and predecessor setup](REPRODUCE.md#obtain-the-release-and-predecessor)
 
 ```sh
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
@@ -24,6 +24,8 @@ python verify_next.py --release "$release" --solvers
 The original solver suite checks the training, covariance, continuum and projection calculations. The new suite compiles the Heun gradient, streamed-parameter, event, origin-continuation, Gaussian first-contact and prescribed critical-tail solvers in a temporary directory. It also checks the empirical kernel controls and the frozen-tangent alias projection. The next-phase verifier accepts individual sections via `--section`. Its full run requires the complete set of registered numerical files.
 
 The Heun flow saves the tight snapshot when its RMS first falls below the tight threshold or the registered time cap of 1027 is reached. Each row carries its actual time, three grid errors and RMS.
+
+The formal checker uses the same predecessor revision. Set `CIRCLE_PREDECESSOR` to the absolute path of that checkout and run `python3 formal/verify.py --workers 4` from the research repository root. This rebuilds the local and predecessor proof sources in a temporary directory and validates their exported proofs with both Lean kernel checkers. [Formal build instructions and dependencies](formal/README.md)
 
 ## Regeneration
 

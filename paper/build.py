@@ -55,6 +55,7 @@ SOURCES = [
     ('critical-growing-horizon.md', 'Critical contrast at growing times'),
     ('critical-static-resolvent.md', 'Frozen critical fluctuations'),
     ('critical-tail-audit.md', 'Measured late-time critical alias'),
+    ('tier-one.md', 'Machine-checked results'),
     ('related-work.md', 'Related work'),
 ]
 escape = html.escape
