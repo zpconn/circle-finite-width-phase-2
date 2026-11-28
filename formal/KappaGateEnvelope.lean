@@ -1,18 +1,21 @@
-import Mathlib
+module
+public import Mathlib
+import Mathlib.Tactic
 
 /-! The signed first and squared fractional-gate defects for a pair of scalar characteristics. -/
+public section
 noncomputable section
 open MeasureTheory Set
 namespace CircleKappaGate
 
-def initGate (z : ℝ) : ℝ := if 0 < z then 1 else 0
+@[expose] def initGate (z : ℝ) : ℝ := if 0 < z then 1 else 0
 
-def traceDensity (p : ℕ) (gp gm : ℝ → ℝ) (z : ℝ) : ℝ :=
+@[expose] def traceDensity (p : ℕ) (gp gm : ℝ → ℝ) (z : ℝ) : ℝ :=
   gp z ^ p + gm z ^ p - 2 * initGate z
 
-def D (p : ℕ) (gp gm : ℝ → ℝ) : ℝ := ∫ z, traceDensity p gp gm z
+@[expose] def D (p : ℕ) (gp gm : ℝ → ℝ) : ℝ := ∫ z, traceDensity p gp gm z
 
-def projected (U s : ℝ) (gp gm : ℝ → ℝ) : ℝ :=
+@[expose] def projected (U s : ℝ) (gp gm : ℝ → ℝ) : ℝ :=
   -U*D 1 gp gm + s*(D 1 gp gm-D 2 gp gm)
 
 structure Tube (W : ℝ) (gp gm : ℝ → ℝ) : Prop where
@@ -22,6 +25,51 @@ structure Tube (W : ℝ) (gp gm : ℝ → ℝ) : Prop where
   plus_range : ∀ z, gp z ∈ Icc (0:ℝ) 1
   minus_range : ∀ z, gm z ∈ Icc (0:ℝ) 1
   outside : ∀ z ∉ Icc (-W) W, gp z = initGate z ∧ gm z = initGate z
+
+/-- The time-integrated speed bound for an absolutely continuous true characteristic. -/
+theorem displacement_le {path V : ℝ → ℝ} {t W : ℝ} (ht : 0≤t)
+    (hac : AbsolutelyContinuousOnInterval path 0 t) (hV : IntervalIntegrable V volume 0 t)
+    (hd : ∀ᵐ u ∂volume.restrict (Icc 0 t), |deriv path u| ≤ V u)
+    (hW : (∫ u in (0:ℝ)..t, V u) ≤ W) : |path t-path 0| ≤ W := by
+  rw [← hac.integral_deriv_eq_sub]
+  apply (intervalIntegral.abs_integral_le_integral_abs ht).trans
+  apply le_trans _ hW
+  apply intervalIntegral.integral_mono_ae_restrict ht _ hV hd
+  simpa only [Real.norm_eq_abs] using hac.intervalIntegrable_deriv.norm
+
+/-- Strict signs off the face identify the endpoint gate outside any displacement tube. -/
+theorem gate_unchanged {z p g W : ℝ} (hW : 0≤W) (ho : z ∉ Icc (-W) W)
+    (hm : |p-z| ≤ W) (hn : p<0 → g=0) (hp : 0<p → g=1) : g=initGate z := by
+  rw [initGate]
+  have hh := abs_le.mp hm
+  by_cases hz : 0<z
+  · rw [ite_eq_left hz]; apply hp
+    have hh' : W<z := lt_of_not_ge (fun h => ho ⟨by linarith,h⟩)
+    linarith [hh.1]
+  · rw [ite_eq_right hz]; apply hn
+    have hh' : z< -W := lt_of_not_ge (fun h => ho ⟨h,by linarith⟩)
+    linarith [hh.2]
+
+/-- Two measurable endpoint gate selections of absolutely continuous paths with a
+common speed envelope give precisely the spatial trace hypothesis. -/
+theorem tube_of_paths {t W : ℝ} {V gp gm : ℝ → ℝ} (ht : 0≤t) (hW : 0≤W)
+    (xp xm : ℝ → ℝ → ℝ) (hp0 : ∀ z, xp z 0=z) (hm0 : ∀ z, xm z 0=z)
+    (hpac : ∀ z, AbsolutelyContinuousOnInterval (xp z) 0 t)
+    (hmac : ∀ z, AbsolutelyContinuousOnInterval (xm z) 0 t)
+    (hV : IntervalIntegrable V volume 0 t) (hVW : (∫ u in (0:ℝ)..t, V u)≤W)
+    (hpv : ∀ z, ∀ᵐ u ∂volume.restrict (Icc 0 t), |deriv (xp z) u|≤V u)
+    (hmv : ∀ z, ∀ᵐ u ∂volume.restrict (Icc 0 t), |deriv (xm z) u|≤V u)
+    (hgp : Measurable gp) (hgm : Measurable gm)
+    (hrp : ∀ z, gp z ∈ Icc (0:ℝ) 1) (hrm : ∀ z, gm z ∈ Icc (0:ℝ) 1)
+    (hsp : ∀ z, (xp z t<0 → gp z=0) ∧ (0<xp z t → gp z=1))
+    (hsm : ∀ z, (xm z t<0 → gm z=0) ∧ (0<xm z t → gm z=1)) : Tube W gp gm := by
+  refine ⟨hW,hgp,hgm,hrp,hrm,fun z hz => ?_⟩
+  have hp := displacement_le ht (hpac z) hV (hpv z) hVW
+  have hm := displacement_le ht (hmac z) hV (hmv z) hVW
+  rw [hp0] at hp
+  rw [hm0] at hm
+  exact ⟨gate_unchanged hW hz hp (hsp z).1 (hsp z).2,
+    gate_unchanged hW hz hm (hsm z).1 (hsm z).2⟩
 
 private theorem tube_integral {W C : ℝ} (hW : 0 ≤ W) {f : ℝ → ℝ}
     (hm : Measurable f) (habs : ∀ x, |f x| ≤ C) (ho : ∀ x ∉ Icc (-W) W, f x=0) :
