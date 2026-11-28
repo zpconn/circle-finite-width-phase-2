@@ -24,3 +24,9 @@ To repeat a smaller verification during development, specify the module names an
 ```sh
 python3 formal/verify.py --modules CounterRadial --report /tmp/radial-replay
 ```
+
+For the intermediate odd grids, the executable interval test encloses the folded polar kernel, both spectral rates, both face orientations and the full signed contribution allowed on weak faces. It checks the strict lower margin (0.11684) for every odd size from 7 through 99. The block modules use `decide +kernel`. The generator emits their Lean statements, and this command checks that every emitted file matches the release.
+
+```sh
+python3 formal/finite_certificate_sources.py --check
+```
