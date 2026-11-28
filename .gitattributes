@@ -1,0 +1,2 @@
+# Archive digests cover the exact bytes emitted by the CSV writers.
+*.csv -text
