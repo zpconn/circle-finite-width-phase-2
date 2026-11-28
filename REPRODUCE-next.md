@@ -1,6 +1,6 @@
 # Reproducing the calibration diagnostics and Gaussian bridge
 
-The preceding release's baseline is commit `5d52bdc`. Its 162-file numerical archive is retained under `results/` and the original reference filenames. The new calculations use `results-next/`. Use the scientific Python, CPU PyTorch and C++17 setup from the first reproduction guide. The next-phase computations use CPU workers and single-threaded BLAS. [Baseline environment and original studies](REPRODUCE.md)
+The preceding release's baseline is commit `5d52bdc`. Its 162-file numerical archive is retained under `results/` and the original reference filenames. The new calculations use `results-next/`. In the shared workspace the scientific predecessor is the Git checkout at `../white-box-undetectable-structure/release/layer-rate-bias/`. Its `layer-rates/` directory supplies the original solver and trajectory tables, and its `formal/` directory contains the CircleFlow, CircleSpectrum and CircleEscape proofs. The pinned revision is `5f4f35d1f3d475c6c9fe5e600e1d44f9f3a0b895`. Use the scientific Python, CPU PyTorch and C++17 setup from the first reproduction guide. The next-phase computations use CPU workers and single-threaded BLAS. [Baseline environment and original studies](REPRODUCE.md)
 
 ## Verification
 
