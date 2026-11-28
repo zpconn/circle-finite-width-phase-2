@@ -41,6 +41,8 @@ LABELS = {
     "component",
     "comparison",
     "selection",
+    "interval",
+    "functional",
     "indices",
     "filename",
     "sha256",
@@ -49,6 +51,10 @@ LABELS = {
     "stage",
     "time",
     "compatible",
+    "primary_pass",
+    "sensitivity_pass",
+    "point_rounds_like_reference",
+    "sensitivity_rounds_like_reference",
 }
 OPTIONAL_FIELDS = {
     "critical-tail-audit": {"replay_abs_difference"},
@@ -71,6 +77,8 @@ OPTIONAL_FIELDS = {
     },
     "n3-log-constant-check": {"log_divided_difference"},
     "n3-width-models": {"gamma", "gamma_lo", "gamma_hi"},
+    "n3-2b-endpoint-bounds": {"m", "tau", "rms", "minimum_gap"},
+    "n3-historical-precision-decomposition": {"se", "lo", "hi"},
     "n3_event_comparison": {"event_128_minus_32"},
     "n3_event_multiface": {"indices"},
     "n3_step_ratios": {"lo", "hi"},
@@ -230,7 +238,8 @@ def trajectory_table(name, widths, seeds, steps, targets, tol=1e-10, stops=STOPS
         if stop == "tight" and "primary" in stops:
             require(r["time"] >= rows[n, m, s, h, target, tau, "primary"]["time"], (m, s, h))
         bound = tol * (0.001 if stop == "tight" else 1.0)
-        require(r["rms"] <= bound * 1.000001, (name, m, s, h, stop, r["rms"]))
+        require(0 < r["time"] <= 1027 and r["rms"] <= tol * 1.000001, (name, m, s, h, stop, r["rms"]))
+        require(r["rms"] <= bound * 1.000001 or r["time"] == 1027, (name, m, s, h, stop, r["rms"]))
         if "near_pairs" in r:
             require(
                 0 <= r["near_pairs"] <= m / 2 and r["offset_pairs"] == 0 and r["cutoff"] > 0,
@@ -672,12 +681,92 @@ def high_width(forecasts_only=False):
     if forecasts_only:
         return
     families = {}
+    observations = {}
     for suffix, denom, count in (("", 256, 64), ("-h512", 512, 8), ("-h1024", 1024, 4)):
         seeds = range(196, 196 + count)
         raw = trajectory_table(
             "n3-width-2b" + suffix, ws, seeds, (1 / denom,), ("1+cos",), stops=("tight",)
         )
         families[denom] = paired(raw, ws, seeds, 1 / denom)
+        observations.update({(denom, s, m, tau): r for (_, m, s, _, _, tau, _), r in raw.items()})
+    bkeys = [(h, s, "endpoint", m, tau) for h, s, m, tau in observations]
+    hs = sorted({(h, s) for h, s, _, _ in observations})
+    bkeys.extend((h, s, "three_widths_log_linear", "", "") for h, s in hs)
+    tails = keyed("n3-2b-endpoint-bounds", ("h", "seed", "quantity", "m", "tau"), bkeys)
+    single = math.exp(-0.5) * math.erfc(1 / math.sqrt(2)) / 12
+    for (h, s, m, tau), obs in observations.items():
+        row = tails[h, s, "endpoint", m, tau]
+        near(row["rms"], obs["rms"], atol=1e-18)
+        d = math.sqrt(1027 * max(1, tau) * 0.75)
+        gap = tau * 0.64 / 3 * (single / 2 - 25 * (d + 1) ** 2 / m)
+        near(row["minimum_gap"], gap)
+        path = obs["rms"] * math.sqrt(max(1, tau) / gap)
+        require(path < 1, (h, s, m, tau))
+        near(row["absolute_tail_bound"], 9 / math.pi * (2 * math.sqrt(m) + d + 1) * path, atol=1e-13)
+    for h, s in hs:
+        row = tails[h, s, "three_widths_log_linear", "", ""]
+        near(
+            row["absolute_tail_bound"],
+            sum(
+                w * tails[h, s, "endpoint", m, tau]["absolute_tail_bound"]
+                for m, w in zip(ws, (1, 4, 4))
+                for tau in RATES
+            ),
+            atol=1e-13,
+        )
+        require(row["rms"] == row["minimum_gap"] == "", (h, s))
+    reductions = trajectory_table(
+        "n3-width-2b-reductions", (2**31,), range(196, 198), (1 / 256,), ("1+cos",), stops=("tight",)
+    )
+    delta = keyed(
+        "n3-2b-reduction-differences", ("m", "seed", "tau"), product((ws[-1],), range(196, 198), RATES)
+    )
+    for (m, s, tau), r in delta.items():
+        primary = observations[256, s, m, tau]
+        rerun = reductions[3, m, s, 1 / 256, "1+cos", tau, "tight"]
+        near(r["population_delta"], 9 * math.sqrt(m) * (rerun["Y"] - primary["Y"]), atol=1e-12)
+        near(r["adjusted_delta"], rerun["adjusted"] - primary["adjusted"], atol=1e-12)
+        near(
+            r["corrected_delta"],
+            r["adjusted_delta"]
+            - 9 * math.sqrt(m) * (rerun["terminal_projection"] - primary["terminal_projection"]),
+            atol=1e-12,
+        )
+    funcs = {m: tuple(w == m for w in ws) for m in ws}
+    funcs.update(two_width=(0, -1, 2), free_annular=(1, -4, 4))
+    term = keyed(
+        "n3-2b-termination", ("step", "functional"), product((1 / 256, 1 / 512, 1 / 1024), funcs)
+    )
+    for (h, func), r in term.items():
+        d = round(1 / h)
+        weights_ = funcs[func]
+        seeds = sorted({s for hh, s in hs if hh == d})
+        used = [
+            obs for (hh, _, m, tau), obs in observations.items() if hh == d and weights_[ws.index(m)]
+        ]
+        require(r["endpoints"] == len(used) and r["seeds"] == len(seeds), (h, func))
+        require(
+            r["cap_endpoints"] == sum(row["time"] == 1027 for row in used)
+            and r["above_tol"] == sum(row["rms"] > 1e-13 for row in used),
+            (h, func),
+        )
+        near(r["max_rms"], max(row["rms"] for row in used), atol=1e-18)
+        projected = [
+            sum(
+                w
+                * 9
+                * math.sqrt(m)
+                * (
+                    observations[d, s, m, 2.0]["terminal_projection"]
+                    - observations[d, s, m, 0.5]["terminal_projection"]
+                )
+                for w, m in zip(weights_, ws)
+            )
+            for s in seeds
+        ]
+        near(r["paired_mean"], statistics.mean(metric(families[d], weights_)))
+        near(r["correction"], -statistics.mean(projected), atol=1e-13)
+        near(r["projection_corrected_mean"], r["paired_mean"] + r["correction"])
     weights = {
         "two_widths": (0, -1, 2),
         "two_widths_annular": (0, -1, 2),
@@ -736,16 +825,176 @@ def high_width(forecasts_only=False):
         near(r["predicted"], prospect[lo, model]["predicted"])
         near(r["difference"], r["observed"] - r["predicted"])
 
+    reference = 1.3047150202
+    gate = keyed("n3-2b-gate", ("reference", "relative_margin"), [(reference, 0.0005)])[
+        reference, 0.0005
+    ]
+    finer = cals["three_widths_log_linear", "h0_from_h1024"]
+    coarse = cals["three_widths_log_linear", "h0_from_h512"]
+    defect = cals["three_widths_log_linear", "linearity_residual"]
+    near(gate["primary"], finer["estimate"])
+    near(gate["primary_lo"], finer["lo"])
+    near(gate["primary_hi"], finer["hi"])
+    near(gate["union_lo"], min(finer["lo"], coarse["lo"]))
+    near(gate["union_hi"], max(finer["hi"], coarse["hi"]))
+    near(gate["lower_margin"], reference * (1 - 0.0005))
+    near(gate["upper_margin"], reference * (1 + 0.0005))
+    near(gate["step_defect"], max(abs(defect["lo"]), abs(defect["hi"])) / 3.0)
+    max_delta = max(abs(r[k]) for r in delta.values() for k in ("adjusted_delta", "corrected_delta"))
+    near(gate["arithmetic_sensitivity"], 18 * 7.75 * max_delta, atol=1e-13)
+
+    def xbound(denom, s):
+        return tails[denom, s, "three_widths_log_linear", "", ""]["absolute_tail_bound"]
+
+    def weighted_bound(hmax):
+        gain = 2 if hmax == 512 else 1
+        value = sum(
+            abs(1 / 64 - (gain / 8 if s < 204 else 0)) * xbound(256, s) for s in range(196, 260)
+        )
+        value += sum(
+            abs(gain / 8 - (0.5 if hmax == 1024 and s < 200 else 0)) * xbound(512, s)
+            for s in range(196, 204)
+        )
+        if hmax == 1024:
+            value += sum(0.5 * xbound(1024, s) for s in range(196, 200))
+        return value
+
+    defect_tail = (
+        sum(xbound(256, s) + 3 * xbound(512, s) + 2 * xbound(1024, s) for s in range(196, 200)) / 12
+    )
+    near(
+        gate["conditional_residual"],
+        max(weighted_bound(512), weighted_bound(1024)) + defect_tail,
+        atol=1e-13,
+    )
+    sensitivity = gate["step_defect"] + gate["conditional_residual"] + gate["arithmetic_sensitivity"]
+    near(gate["sensitivity_lo"], gate["union_lo"] - sensitivity)
+    near(gate["sensitivity_hi"], gate["union_hi"] + sensitivity)
+    for name in ("primary", "sensitivity"):
+        passes = (
+            gate["lower_margin"]
+            <= gate[name + "_lo"]
+            <= reference
+            <= gate[name + "_hi"]
+            <= gate["upper_margin"]
+        )
+        require(gate[name + "_pass"] == str(passes), name)
+    require(
+        gate["point_rounds_like_reference"]
+        == str(format(gate["primary"], ".3g") == format(reference, ".3g")),
+        gate,
+    )
+    require(
+        gate["sensitivity_rounds_like_reference"]
+        == str(
+            format(gate["sensitivity_lo"], ".3g")
+            == format(reference, ".3g")
+            == format(gate["sensitivity_hi"], ".3g")
+        ),
+        gate,
+    )
+
 
 def historical():
-    trajectory_table(
-        "n3-historical-precision",
-        (2**23, 2**25),
-        range(2000, 2512),
-        (1 / 128,),
-        ("1+cos",),
-        stops=("tight",),
+    widths = (2**23, 2**25)
+    seeds = range(2000, 2512)
+    raw = trajectory_table(
+        "n3-historical-precision", widths, seeds, (1 / 128,), ("1+cos",), stops=("tight",)
     )
+    families = keyed("n3-historical-precision-families", ("seed",), [(s,) for s in seeds])
+    for (s,), r in families.items():
+        for m, field in zip(widths, ("F_8m", "F_32m")):
+            near(
+                r[field],
+                raw[3, m, s, 1 / 128, "1+cos", 2.0, "tight"]["adjusted"]
+                - raw[3, m, s, 1 / 128, "1+cos", 0.5, "tight"]["adjusted"],
+            )
+        near(r["two_width"], 2 * r["F_32m"] - r["F_8m"])
+    small, large, contrasts = (
+        [r[field] for r in families.values()] for field in ("F_8m", "F_32m", "two_width")
+    )
+    old = read(NEXT / "n3_event_holdout_analysis.csv")
+
+    def avg(field):
+        return statistics.mean(r[field] for r in old)
+
+    primary = {
+        k: avg(v)
+        for k, v in (("historical_heun64", "old_intercept"), ("historical_event", "event_intercept"))
+    }
+    ref = 1.3047150202
+    heun = statistics.mean(contrasts)
+    raw_ref = {
+        (r["m"], r["seed"], r["tau"], r["step"]): r
+        for f in ("n3_step_ladder", "n3-width-holdout")
+        for r in read(NEXT / (f + ".csv"))
+        if r["target"] == "1+cos" and r["stop"] == "tight"
+    }
+    events = {
+        (r["m"], r["seed"], r["tau"], r["step"]): r
+        for f in ("n3_event_finite", "n3_event_holdout", "n3-width-holdout-event", "n3_event_fine")
+        for r in read(NEXT / (f + ".csv"))
+    }
+
+    def shift(m, s, h):
+        def copy(tau):
+            r = events[m, s, tau, h]
+            return r["Y"] + r["projection"] - raw_ref[m, s, tau, 1 / 128]["Y"]
+
+        return 9 * math.sqrt(m) * (copy(2.0) - copy(0.5))
+
+    def half(m, s):
+        def pair(h):
+            return raw_ref[m, s, 2.0, h]["adjusted"] - raw_ref[m, s, 0.5, h]["adjusted"]
+
+        return 2 * (pair(1 / 256) - pair(1 / 128))
+
+    c1 = statistics.mean(shift(widths[0], s, 1 / 32) for s in range(24, 36))
+    c2 = statistics.mean(shift(widths[1], s, 1 / 32) for s in (*range(24, 36), *range(100, 106)))
+    correction = 2 * c2 - c1
+    result = heun + correction
+    refin = statistics.mean(2 * half(widths[1], s) - half(widths[0], s) for s in range(24, 36))
+    fine = 2 * (shift(widths[1], 24, 1 / 128) - shift(widths[1], 24, 1 / 32)) - (
+        shift(widths[0], 24, 1 / 128) - shift(widths[0], 24, 1 / 32)
+    )
+    primary.update(
+        published_minus_reference=primary["historical_heun64"] - ref,
+        historical_time_step=primary["historical_heun64"] - primary["historical_event"],
+        historical_sampling_difference=primary["historical_event"] - result,
+        population_extrapolation_bias=result - ref,
+        fresh_mean_8m_heun128=statistics.mean(small),
+        fresh_mean_32m_heun128=statistics.mean(large),
+        fresh_width_sample_covariance=statistics.covariance(small, large),
+        fresh_width_sample_correlation=statistics.correlation(small, large),
+        fresh_two_width_heun128=heun,
+        event_correction_8m=c1,
+        event_correction_32m=c2,
+        two_width_event_correction=correction,
+        corrected_mean_8m=statistics.mean(small) + c1,
+        corrected_mean_32m=statistics.mean(large) + c2,
+        corrected_two_width=result,
+        two_width_step_halving_correction=refin,
+        step_halving_two_width=heun + refin,
+        corrected_with_seed24_finer_event=result + fine,
+    )
+    table = keyed(
+        "n3-historical-precision-decomposition",
+        ("quantity", "interval"),
+        [(k, "stratified_bootstrap") for k in primary]
+        + [
+            ("fresh_two_width_heun128", "paired_student"),
+            ("seed24_event_h128_minus_h32", "single_family"),
+        ],
+    )
+    for (name, method), r in table.items():
+        if method == "single_family":
+            near(r["estimate"], fine)
+            require(all(r[k] == "" for k in ("se", "lo", "hi")), name)
+        else:
+            near(r["estimate"], primary[name], atol=3e-9)
+            require(r["se"] >= 0 and r["lo"] <= r["hi"], name)
+        if method == "paired_student":
+            near(r["se"], statistics.stdev(contrasts) / math.sqrt(len(seeds)), atol=1e-14)
 
 
 def width():
@@ -1108,6 +1357,7 @@ def solver_checks():
         stream = shared("n3_step_stream")
         tail = shared("critical-tail-audit")
         run(sys.executable, "critical-tail-audit-check.py", "--library", tail)
+        run(sys.executable, "n3_2b_check.py", "--library", stream, "--indices-only")
         controls = shared("n3-feedback-controls")
         run(sys.executable, "n3-feedback-controls.py", "--library", controls, "--check")
         run(sys.executable, "gaussian_bridge_check.py", "--library", bridge_lib)
@@ -1155,7 +1405,9 @@ if __name__ == "__main__":
     p.add_argument("--section", choices=sections)
     variants = p.add_mutually_exclusive_group()
     variants.add_argument("--write-inventory", action="store_true")
-    variants.add_argument("--checkpoint", action="store_true", help="verify the complete released 537M checkpoint")
+    variants.add_argument(
+        "--checkpoint", action="store_true", help="verify the complete released 537M checkpoint"
+    )
     variants.add_argument(
         "--replication", action="store_true", help="skip byte comparison on regenerated data"
     )
@@ -1171,12 +1423,12 @@ if __name__ == "__main__":
     if a.section and a.write_inventory:
         p.error("full design is required to create the inventory")
     for label, check in sections.items():
-        if a.checkpoint and label=="historical":
+        if a.checkpoint and label == "historical":
             continue
         if a.section is None or a.section == label:
             if label == "predecessor":
                 check(a.release)
-            elif a.checkpoint and label=="high_width":
+            elif a.checkpoint and label == "high_width":
                 high_width(forecasts_only=True)
             else:
                 check()

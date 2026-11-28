@@ -22,6 +22,8 @@ python verify_next.py --release "$release" --solvers
 
 The original solver suite checks the training, covariance, continuum and projection calculations. The new suite compiles the Heun gradient, streamed-parameter, event, origin-continuation, Gaussian first-contact and prescribed critical-tail solvers in a temporary directory. It also checks the empirical kernel controls and the frozen-tangent alias projection. The next-phase verifier accepts individual sections via `--section`. Its full run requires the complete set of registered numerical files.
 
+The Heun flow saves the tight snapshot when its RMS first falls below the tight threshold or the registered time cap of 1027 is reached. Each row carries its actual time, three grid errors and RMS.
+
 ## Regeneration
 
 Create a fresh working copy that includes the preceding archive but excludes new data. Keep the environment active and set `release` before changing directories. Several numerical producers require that their output file be absent.
@@ -100,7 +102,12 @@ python n3_joint_inference.py
 python n3_gap_decomposition.py
 python n3_billion_validation.py --stage forecast
 python n3_2b_refinement.py --library "$work/stream.so" --workers 4
+g++ -std=c++17 -O3 -shared -fPIC -DN3_REFERENCE_REDUCTIONS n3_step_stream.cpp -o "$work/reference-sums.so"
+python n3_step_stream.py --library "$work/reference-sums.so" --output results-next/n3-width-2b-reductions.csv --widths 2147483648 --start-seed 196 --seeds 2 --step .00390625 --targets '1+cos' --chunk 32749 --reference-sums
+python n3_2b_check.py --library "$work/stream.so"
+python n3_endpoint_bound.py
 python n3_billion_validation.py --stage validate
+python n3_gate_interval.py
 python n3_joint_inference.py --stage validate-2b
 python n3_step_stream.py --library "$work/stream.so" --output results-next/n3-historical-precision.csv --widths 8388608 33554432 --targets '1+cos' --start-seed 2000 --seeds 512 --step .0078125 --workers 8
 python n3_historical_precision.py --directory results-next
