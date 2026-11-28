@@ -1,5 +1,7 @@
 # Does matching the kernel contrast require $m/N^2\to\infty$?
 
+For the actual trained networks at every fixed positive ratio, the signed shortfall converges to the positive profile below for $C\log N\le T_N\le N^{1/20}$. Reaching the predecessor horizon or literal interpolation remains open. [Growing-horizon theorem](critical-growing-horizon.md)
+
 For the trained mirrored ReLU network the asserted necessity does **not follow** from the fixed-grid theorem $\sqrt m\,S_m(N)\to\kappa_N$ and $\kappa_N/N\to L=0.5393043086\ldots$. The available uniform theorem controls a large-width domain that excludes all fixed positive width ratios. We obtain an explicit positive critical profile in a comparison problem that retains live gates and crossings of multiple faces. Its predictions agree with the finite critical-ratio measurements. For every fixed training horizon the actual network has the same limiting alias on matched initial neurons. The endpoint lower bound still requires a signed estimate through interpolation. [Finite-horizon feedback theorem](critical-feedback.md)
 
 ## What an endpoint lower bound must control
