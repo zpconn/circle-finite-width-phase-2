@@ -129,6 +129,8 @@ The original $N=3$ mirrored holdout gave a two-width intercept of 1.302207 [1.30
 
 A second source of error is the assumed width correction. In 256 new families we measured three consecutive contrasts $F(m)-3F(4m)+2F(16m)$ for $F(m)=\sqrt m\,S_m(3)$. A pure inverse-root correction would make all three means zero. Their joint test gives $p=0.0098$. Expressed as a coefficient of $m^{-1/2}\log(\sqrt m)$, their equally weighted mean is −2.687 [−4.287, −1.087]. Single-neuron geometry independently predicts −2.9424 for the prescribed residual. The numerical test establishes curvature over the measured range. It leaves the subleading law of the full random network open. [Width diagnostics](n3-calibration.md) · [Annular correction](n3-log-audit.md)
 
+At 536,870,912 neurons, 64 new mirrored families give a direct event-corrected mean of 1.303682 [1.303588, 1.303775]. The three-width intercept with free inverse-root and logarithmic amplitudes gives 1.304758 [1.304092, 1.305408]. Using the independently calculated log amplitude instead gives 1.304714 [1.304519, 1.304905]. The first interval extends slightly beyond the prespecified relative tolerance of $0.05\%$. Both cover the microscopic prediction. [Independent largest-width study](n3-calibration.md)
+
 ![Gaussian shortfalls across five grids and directly measured mirrored shortfalls up to width 33.55 million.](results/coefficient-check.png)
 
 *Left.* The Gaussian face-model prediction is shown at the same width as the original measurements. *Right.* Independent finite networks approach the mirrored prediction from below over this width range. Both panels show pointwise 95% intervals.

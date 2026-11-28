@@ -77,8 +77,8 @@ def validate(folder, predicted):
             'h1024_minus_h512': [delta_2],
             'linearity_residual': [2*delta_2-delta_1[:4]],
             'h0_from_h512': [coarse[:8]/8 + 2*delta_1, 7*coarse[8:]/8],
-            'h0_from_h1024': [coarse[:4]/16 + 2*delta_2,
-                                coarse[4:8]/16 + delta_1[4:], 7*coarse[8:]/8],
+            'h0_from_h1024': [coarse[:4]/16 + delta_1[:4]/2 + 2*delta_2,
+                                coarse[4:8]/16 + delta_1[4:]/2, 7*coarse[8:]/8],
         }
         for scheme,parts in estimates.items():
             results.append(dict(model=name,scheme=scheme,**interval(parts)))

@@ -53,3 +53,18 @@ We trained 64 new Gaussian families at three fourfold widths and checked both le
 All four pointwise intervals cover 1.304715. The external tolerance is [1.304063, 1.305367]. Three intervals are inside it. The upper endpoint of the unrestricted three-width logarithmic fit exceeds it by 0.000041. For the independently predicted annular correction the point estimate is within one part per million of the reference. Its interval still reflects model-conditioned sampling uncertainty. The independent nonlinear continuum calculation gives 1.304690. [Calibration comparisons](results-next/n3-537m-calibration.csv)
 
 The 2.147-billion-neuron design uses an independent cohort and makes the unrestricted three-width coefficient its primary limit comparison. At the common physical step of 1/256, the four models above predicted a direct finite-network mean of 1.304166, 1.304210, 1.304222 and 1.304194 respectively. This test compares independent, genuinely finite-network means while holding the time step fixed. [Prespecified design](n3-2b-design.md) · [Forecasts computed from the 537M cohort](results-next/n3-2b-forecasts.csv)
+
+
+## Separating the contributions to the historical gap
+
+The observed old-minus-reference gap can be written as a sum of four measured differences on the coefficient scale. At each endpoint of this comparison the two-width extrapolation has the same weights, $2F(4m)-F(m)$. The independent means at each width pool fresh families according to the number observed, with the available shared event corrections. A joint bootstrap preserves both shared seeds and shared time-step corrections.
+
+| Contribution | Estimate [95%] |
+|---|---:|
+| Original Heun minus event-aware result on the same draws | +0.000232 [+0.000203, +0.000264] |
+| Historical cohort minus independent networks at the same two widths | −0.002516 [−0.004429, −0.000932] |
+| Independent original-width intercept minus independent largest-width intercept | −0.000007 [−0.000679, +0.000673] |
+| Independent largest-width inverse-root intercept minus the reference | −0.000217 [−0.000417, −0.000024] |
+| **Total historical gap** | **−0.002508** |
+
+The second term is the dominant measured difference. Its magnitude and direction are also visible in the same-step 12-versus-64 comparison. Curvature is detectable across the wider dataset, but the estimated change between these particular two-width extrapolators has an interval containing zero. Thus the data do not justify attributing most of the historical discrepancy to curvature. This decomposition uses every independent family available at each width; the 64-family, completely matched largest-width comparison above gives a slightly different point estimate. [Four-term decomposition](results-next/n3-gap-decomposition.csv) · [Joint widths and covariances](results-next/n3-joint-covariance.csv)
