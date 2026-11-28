@@ -50,13 +50,13 @@ def coshm1(x):
     return 2*np.sinh(x/2)**2
 
 
-def evaluate(n, tau, eps, clock, order):
+def evaluate(n, tau, eps, clock, order, polar_rule=theta_rule):
     alpha = PI/(2*n)
     # The sector bisector points along V_g=Q_N(g x); all sectors have equal length.
     v = 1/(2*n*np.sin(alpha))
     st = np.sqrt(LD(tau))
     X = eps*st*v*clock
-    theta, wt = theta_rule(order, 8*(1+st)*X)
+    theta, wt = polar_rule(order, 8*(1+st)*X)
     r, a = np.sin(theta), np.cos(theta)
     amplitude = st*a
     lo, hi = np.zeros_like(r), np.full_like(r, alpha)
@@ -118,19 +118,19 @@ def evaluate(n, tau, eps, clock, order):
     return train, Y, row/K, np.sum(weights*cross)/2, np.sum(weights*zero)/2
 
 
-def run(n,tau,eps,order):
+def run(n,tau,eps,order,polar_rule=theta_rule):
     # eps is explicit; m need not be represented as a floating-point integer.
     e = LD(str(eps))
     def cost(clock):
         if clock == 0:
             return -1.
-        return float(evaluate(n,tau,e,LD(clock),order)[0]-1)
+        return float(evaluate(n,tau,e,LD(clock),order,polar_rule)[0]-1)
     upper=1.
     while cost(upper)<0:
         upper*=2
         if upper>1e4: raise ValueError("interpolation not bracketed")
     U=brentq(cost,0,upper,xtol=5e-15)
-    f,Y,Z,contact,zero=evaluate(n,tau,e,LD(U),order)
+    f,Y,Z,contact,zero=evaluate(n,tau,e,LD(U),order,polar_rule)
     # Frozen susceptibility removes any tiny interpolation-clock residual.
     coeff=n*n*(Y-Z*f)/e
     return dict(n=n,tau=tau,epsilon=eps,order=order,clock=U,train=float(f),Y=float(Y),
