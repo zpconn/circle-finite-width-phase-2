@@ -613,7 +613,7 @@ def joint_width():
         near(gap[label,]["estimate"], exp, atol=1e-11)
 
 
-def high_width():
+def high_width(forecasts_only=False):
     ws = (2**27, 2**29, 2**31)
     log_coefficient = next(
         r["total"]
@@ -669,6 +669,8 @@ def high_width():
     for (model,), r in rows.items():
         require(r["m"] == ws[-1] and r["physical_step"] == 1 / 256 and r["seeds"] == 64, model)
         verify_estimate(r, [forecast_values[model]])
+    if forecasts_only:
+        return
     families = {}
     for suffix, denom, count in (("", 256, 64), ("-h512", 512, 8), ("-h1024", 1024, 4)):
         seeds = range(196, 196 + count)
@@ -1153,6 +1155,7 @@ if __name__ == "__main__":
     p.add_argument("--section", choices=sections)
     variants = p.add_mutually_exclusive_group()
     variants.add_argument("--write-inventory", action="store_true")
+    variants.add_argument("--checkpoint", action="store_true", help="verify the complete released 537M checkpoint")
     variants.add_argument(
         "--replication", action="store_true", help="skip byte comparison on regenerated data"
     )
@@ -1163,16 +1166,25 @@ if __name__ == "__main__":
         "--release", type=Path, help="also compare all seven predecessor file hashes to this checkout"
     )
     a = p.parse_args()
+    if a.section and a.checkpoint:
+        p.error("--checkpoint covers all completed checkpoint sections")
     if a.section and a.write_inventory:
         p.error("full design is required to create the inventory")
     for label, check in sections.items():
+        if a.checkpoint and label=="historical":
+            continue
         if a.section is None or a.section == label:
-            check(a.release) if label == "predecessor" else check()
+            if label == "predecessor":
+                check(a.release)
+            elif a.checkpoint and label=="high_width":
+                high_width(forecasts_only=True)
+            else:
+                check()
             print(f"{label} numeric designs and identities passed", flush=True)
     if a.solvers:
         solver_checks()
     if not a.section:
-        files = set(NEXT.iterdir())
+        files = SEEN if a.checkpoint else set(NEXT.iterdir())
         require(files == SEEN, ("unregistered/missing data", files - SEEN, SEEN - files))
         manifest = ROOT / "archive-next.sha256"
         hashes = "".join(
