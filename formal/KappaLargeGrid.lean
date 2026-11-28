@@ -202,8 +202,23 @@ structure FaceTrace (N a b c C : ℝ) where
   plus : ℝ → ℝ → ℝ
   minus : ℝ → ℝ → ℝ
   tube : ∀ t>0, Tube (reach N c C*kick b t) (plus t) (minus t)
-  through : mag c/(2*N) < |C| → ∀ t>0,
-    (plus t,minus t) = crossingGates N a b c C t
+  through : mag c/(2*N) < |C| → ∀ᵐ t ∂volume.restrict (Ioi (0:ℝ)),
+    ∀ᵐ z ∂volume, plus t z=(crossingGates N a b c C t).1 z ∧
+      minus t z=(crossingGates N a b c C t).2 z
+
+/-- Changing gates on null time slices or null sets of labels preserves the endpoint. -/
+theorem faceTime_congr_ae {N a b c C : ℝ} {fp fm gp gm : ℝ → ℝ → ℝ}
+    (h : ∀ᵐ t ∂volume.restrict (Ioi (0:ℝ)),
+      ∀ᵐ z ∂volume, fp t z=gp t z ∧ fm t z=gm t z) :
+    faceTime N a b c C fp fm = faceTime N a b c C gp gm := by
+  unfold faceTime
+  apply integral_congr_ae
+  filter_upwards [h] with t ht
+  have spectral (k : ℕ) : D k (fp t) (fm t)=D k (gp t) (gm t) := by
+    apply integral_congr_ae
+    filter_upwards [ht] with z hz
+    simp only [traceDensity,hz.1,hz.2]
+  simp only [projected,spectral]
 
 @[expose] def FaceTrace.value {N a b c C : ℝ} (f : FaceTrace N a b c C) :=
   faceTime N a b c C f.plus f.minus
@@ -212,12 +227,7 @@ theorem FaceTrace.regular {N a b c C : ℝ} (f : FaceTrace N a b c C) (hn : 0<N)
     (hb : 0<b) (hba : b≤a) (hr : mag c/(2*N) < |C|) :
     f.value=|C| *(H a b+c*J b) := by
   rw [← crossing_time_sharp hn hb hba hr.le]
-  unfold FaceTrace.value faceTime
-  apply setIntegral_congr_fun measurableSet_Ioi
-  intro t ht
-  have h := f.through hr t ht
-  dsimp only
-  rw [show f.plus t = _ from congrArg Prod.fst h, show f.minus t = _ from congrArg Prod.snd h]
+  exact faceTime_congr_ae (f.through hr)
 
 theorem FaceTrace.bounded {N a b c C : ℝ} (f : FaceTrace N a b c C)
     (hn : 0<N) (hb : 0<b) (hba : b≤a) : |f.value| ≤ weakCost N b c C :=
