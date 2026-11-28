@@ -54,7 +54,7 @@ The width law was fitted without the analytic coefficient, using 24 families fro
 | Target | Training forecast at 32M | Independent observation at 32M | Independent 8M/32M intercept (95% interval) | Proposed limit |
 |---|---:|---:|---:|---:|
 | $1+\cos u$ |1.300263|1.300684|1.302207 [1.300361, 1.304053]|1.304715|
-| Constant |0.692230|0.692176|0.692832 [0.691706, 0.693959]|0.693173|
+| Constant |0.692230|0.692176|0.692833 [0.691706, 0.693959]|0.693173|
 
 The independent observed-minus-forecast intervals are [−0.001800, 0.002643] and [−0.000762, 0.000654], respectively. Both include zero. Finite-width forecasting succeeds at this resolution. The held-out mixed-target intercept lies below the predicted coefficient at pointwise 95% confidence. The constant-target intercept covers the prediction and spans multiple third-digit values. Neither interval for relative discrepancy is contained in the prospective ±0.05% margin. Reducing $h$ from $1/64$ to $1/256$ at 8M shifts the mixed-target estimate by −0.0001992 [−0.0002261, −0.0001723] and the constant-target value by −0.000000372. [Holdout runs](results/boundary_transport_precision_holdout.csv) · [Step refinement](results/boundary_transport_precision_holdout_fine.csv)
 
