@@ -13,7 +13,7 @@ python verify_archive.py --release "$release" --solvers
 python verify_next.py --release "$release" --solvers
 ```
 
-The original solver suite checks the training, covariance, continuum and projection calculations. The new suite compiles the Heun gradient, streamed-parameter, event, origin-continuation and Gaussian first-contact solvers in a temporary directory and runs independent checks. The next-phase verifier accepts individual sections via `--section`. Its full run requires the complete set of registered numerical files.
+The original solver suite checks the training, covariance, continuum and projection calculations. The new suite compiles the Heun gradient, streamed-parameter, event, origin-continuation, Gaussian first-contact and prescribed critical-tail solvers in a temporary directory. It also checks the empirical kernel controls and the frozen-tangent alias projection. The next-phase verifier accepts individual sections via `--section`. Its full run requires the complete set of registered numerical files.
 
 ## Regeneration
 
@@ -35,7 +35,7 @@ g++ -O3 -std=c++17 -shared -fPIC gaussian_bridge.cpp -o "$work/bridge.so"
 
 ### Predecessor replay and Gaussian initialization
 
-`replay_predecessor.py` independently compiles the original grouped solver, regenerates 3,216 matched-width records, 90 refinement records, 640 control records and all four statistical tables, runs the predecessor's dense-step checks and compares all seven CSVs byte-for-byte. Its numerical simulator ran with NumPy 2.5.2, GCC 13.3.0 and Python 3.12.3 in this release.
+`replay_predecessor.py` checks the pinned digests of the C++, four Python files and paired control tape, independently compiles the original grouped solver, regenerates 3,216 matched-width records, 90 refinement records, 640 control records and all four statistical tables, runs the predecessor's dense-step checks and compares all seven CSVs byte-for-byte. Its numerical simulator ran with NumPy 2.5.2, GCC 13.3.0 and Python 3.12.3 in this release.
 
 ```sh
 python replay_predecessor.py --release "$release"
@@ -89,6 +89,15 @@ python n3_step_stream.py --library "$work/stream.so" --output results-next/n3-wi
 python n3_validation.py --stage forecast
 python n3_validation.py --stage 134m
 python n3_validation.py --stage 537m
+python n3_joint_inference.py
+python n3_gap_decomposition.py
+python n3_billion_validation.py --stage forecast
+python n3_2b_refinement.py --library "$work/stream.so" --workers 4
+python n3_billion_validation.py --stage validate
+python n3_joint_inference.py --stage validate-2b
+python n3_step_stream.py --library "$work/stream.so" --output results-next/n3-historical-precision.csv --widths 8388608 33554432 --targets '1+cos' --start-seed 2000 --seeds 512 --step .0078125 --workers 8
+python n3_historical_precision.py --directory results-next
+python n3_precision_figure.py --require-final
 ```
 
 ### Critical-scale reduced models

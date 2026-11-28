@@ -21,6 +21,21 @@ FILES = (
 )
 ORIGINAL_SHA = "94fc8b8b38da4870f58f848d8eaa2d6a8199f45fc8bc423f635367c11a2d92e7"
 
+PINNED_INPUTS = {
+    "grouped_solver.cpp": "efd9a2e82cd009137221ef5923cf0cf57eb15bd738c68e75da84ab07dbed0007",
+    "width_sweep.py": "b01395229328b2d09bb8fccf0a430f84af847eecca905c394b41b6b504243a98",
+    "paired_flows.py": "5dd4d519b1002bb38337ccf9c36be00e81700b6f53447014f61fc96f037b4e85",
+    "sweep_summary.py": "68bccb0a47e7ea04fd2d9680beaddeab3074291bdc2f11bb82a63a6257f3d573",
+    "check_solver.py": "6409900fd8977a1f314f6b00c92e6d4c9ea63dbed0870c53dae9d79599fc28bd",
+    "paired-runs.csv": "0fc9fff87505049f61b26b950e3ef64f3f92053c05f5acafe94090a08261366e",
+}
+
+
+def check_inputs(source):
+    for name, expected in PINNED_INPUTS.items():
+        if hashlib.sha256((source / name).read_bytes()).hexdigest() != expected:
+            raise ValueError(f"Predecessor source digest mismatch: {name}")
+
 
 def audit(source, produced, output):
     rows = []
@@ -46,6 +61,7 @@ def main():
     p.add_argument("--workers", type=int, default=8)
     args = p.parse_args()
     source = args.release.resolve() / "layer-rates"
+    check_inputs(source)
     if args.verify_dir:
         audit(source, args.verify_dir, args.output)
         return

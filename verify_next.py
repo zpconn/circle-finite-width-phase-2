@@ -2,11 +2,13 @@
 
 import argparse
 import csv
+import binascii
 import hashlib
 from itertools import product
 import math
 from pathlib import Path
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -57,6 +59,16 @@ OPTIONAL_FIELDS = {
         for suffix in ("_lo", "_hi")
     },
     "n3-feedback-controls-summary": {"sd_ratio_lo", "sd_ratio_hi", "lo", "hi"},
+    "n3-joint-fits": {
+        "bootstrap_gof_p",
+        "gamma",
+        "gamma_lo",
+        "gamma_hi",
+        "gamma_edge_mass",
+        "log_amplitude",
+        "log_amplitude_lo",
+        "log_amplitude_hi",
+    },
     "n3-log-constant-check": {"log_divided_difference"},
     "n3-width-models": {"gamma", "gamma_lo", "gamma_hi"},
     "n3_event_comparison": {"event_128_minus_32"},
@@ -446,9 +458,291 @@ def curvature():
     require(joint["df1"] == 3 and joint["df2"] == 253 and joint["bootstrap_draws"] == 19999, joint)
 
 
+def joint_width():
+    ws = tuple(2**i for i in range(15, 30, 2))
+    schemes = ("heun", "corrected", "physical_low")
+    family_values = {m: {} for m in ws}
+    for name, h in (
+        ("n3-curvature-independent", 1 / 128),
+        ("n3-width-independent", 1 / 128),
+        ("n3-width-holdout", 1 / 128),
+        ("n3-width-537m", 1 / 256),
+    ):
+        for row in read(NEXT / (name + ".csv")):
+            if row["target"] == "1+cos" and row["stop"] == "tight" and row["step"] == h:
+                copy = family_values[row["m"]].setdefault(row["seed"], {})
+                require(row["tau"] not in copy, (name, row["seed"], row["m"]))
+                copy[row["tau"]] = row["adjusted"]
+    cells = keyed("n3-joint-widths", ("scheme", "m"), product(schemes, ws))
+    cov = keyed("n3-joint-covariance", ("scheme", "m", "other_m"), product(schemes, ws, ws))
+    pars = {
+        "inverse_root": 2,
+        "quadratic": 3,
+        "free_power": 3,
+        "log_only": 2,
+        "log_linear": 3,
+        "annular_log": 2,
+        "log_linear_quadratic": 4,
+    }
+    keys = [
+        (sc, m, model)
+        for sc, m, model in product(schemes, ws[:-1], pars)
+        if len(ws) - ws.index(m) >= pars[model]
+    ]
+    fits = keyed("n3-joint-fits", ("scheme", "min_m", "model"), keys)
+    residuals = keyed(
+        "n3-joint-residuals",
+        ("scheme", "min_m", "model", "m"),
+        [(*key, m) for key in keys for m in ws if m >= key[1]],
+    )
+    for (sc, m), r in cells.items():
+        pool = family_values[m]
+        require(r["amplitude_families"] == len(pool), (sc, m))
+        observed = statistics.mean(r[2.0] - r[0.5] for r in pool.values())
+        near(r["mean"], observed + r["time_correction"])
+        near(r["se"] ** 2, cov[sc, m, m]["covariance"], atol=1e-15)
+    for (sc, m, k), r in cov.items():
+        near(r["covariance"], cov[sc, k, m]["covariance"], atol=1e-15)
+        near(r["correlation"], r["covariance"] / cells[sc, m]["se"] / cells[sc, k]["se"])
+    for (sc, lo, model), r in fits.items():
+        widths = ws[ws.index(lo) :]
+        require(
+            r["parameters"] == pars[model]
+            and r["nwidth"] == len(widths)
+            and r["dof"] == len(widths) - pars[model],
+            (sc, lo, model),
+        )
+        require((r["bootstrap_gof_p"] == "") == (r["dof"] == 0), (sc, lo, model))
+        require((r["gamma"] != "") == (model == "free_power"), (sc, lo, model))
+        require(
+            (r["log_amplitude"] != "") == (model in ("log_linear", "log_linear_quadratic")),
+            (sc, lo, model),
+        )
+        # Whiten the archived residual by an independent scalar Cholesky decomposition.
+        tri = [[0.0] * len(widths) for _ in widths]
+        z = []
+        for i, m in enumerate(widths):
+            for j in range(i + 1):
+                val = cov[sc, m, widths[j]]["covariance"] - sum(tri[i][k] * tri[j][k] for k in range(j))
+                tri[i][j] = math.sqrt(val) if i == j else val / tri[j][j]
+            err = residuals[sc, lo, model, m]
+            near(err["standardized"], err["residual"] / cells[sc, m]["se"])
+            z.append((err["residual"] - sum(tri[i][k] * z[k] for k in range(i))) / tri[i][i])
+        near(r["chi2"], sum(t * t for t in z), rtol=4e-9)
+
+    for stem, target in (("n3-joint-holdout-537m", 2**29), ("n3-joint-forecast-2b", 2**31)):
+        eligible = [
+            (m, model)
+            for m, model in product(ws, pars)
+            if sum(m <= w < target for w in ws) >= pars[model]
+        ]
+        forecast = keyed(stem, ("min_m", "model"), eligible)
+        for (m, mod), r in forecast.items():
+            require(
+                r["training_widths"] == sum(m <= w < target for w in ws)
+                and r["target_m"] == target
+                and r["se"] >= 0,
+                (stem, m, mod),
+            )
+            if target == 2**29:
+                near(r["observed"], cells["corrected", target]["mean"])
+                near(r["difference"], r["observed"] - r["predicted"])
+                continue
+            # Recover the reported one-width-ahead forecast from the fitted last two means.
+            fitted = fits["corrected", m, mod]
+            a = fitted["intercept"]
+            mu1, mu2 = [
+                cells["corrected", w]["mean"] - residuals["corrected", m, mod, w]["residual"]
+                for w in ws[-2:]
+            ]
+            if mod == "free_power":
+                pred = a + (mu2 - a) * 4 ** (-fitted["gamma"])
+            elif mod == "log_only":
+                pred = a + (mu2 - a) * 0.5 * math.log(target) / math.log(target / 4)
+            else:
+                if mod == "annular_log":
+                    coef = next(
+                        row["total"]
+                        for row in read(NEXT / "n3-radial-log.csv")
+                        if row["rate"] == "paired" and row["target"] == "1+cos"
+                    )
+                else:
+                    coef = fitted["log_amplitude"] or 0.0
+
+                def log_part(w):
+                    return coef * math.log(math.sqrt(w)) / math.sqrt(w)
+
+                v1 = mu1 - a - log_part(target / 16)
+                v2 = mu2 - a - log_part(target / 4)
+                remainder = (
+                    0.75 * v2 - 0.125 * v1 if mod in ("quadratic", "log_linear_quadratic") else 0.5 * v2
+                )
+                pred = a + log_part(target) + remainder
+            near(pred, r["predicted"], atol=1e-9)
+    dropped = keyed("n3-joint-quadratic-deletions", ("omitted_m",), [(m,) for m in ws[1:]])
+    for (m,), r in dropped.items():
+        require(0 <= r["bootstrap_gof_p"] <= 1 and r["lo"] <= r["hi"], m)
+
+    gap_labels = (
+        "published_minus_reference",
+        "historical_time_step",
+        "historical_minus_independent_at_original_widths",
+        "original_widths_minus_largest_widths",
+        "remaining_high_width_extrapolation",
+        "independent_original_width_intercept",
+        "independent_high_width_intercept",
+    )
+    gap = keyed("n3-gap-decomposition", ("quantity",), [(name,) for name in gap_labels])
+    old_event = read(NEXT / "n3_event_holdout_analysis.csv")
+    original = statistics.mean(r["old_intercept"] for r in old_event)
+    event = statistics.mean(r["event_intercept"] for r in old_event)
+    low = 2 * cells["corrected", 2**25]["mean"] - cells["corrected", 2**23]["mean"]
+    high = 2 * cells["corrected", 2**29]["mean"] - cells["corrected", 2**27]["mean"]
+    for label, exp in zip(
+        gap_labels,
+        (
+            original - 1.3047150202,
+            original - event,
+            event - low,
+            low - high,
+            high - 1.3047150202,
+            low,
+            high,
+        ),
+    ):
+        near(gap[label,]["estimate"], exp, atol=1e-11)
+
+
 def high_width():
+    ws = (2**27, 2**29, 2**31)
+    log_coefficient = next(
+        r["total"]
+        for r in read(NEXT / "n3-radial-log.csv")
+        if r["target"] == "1+cos" and r["rate"] == "paired"
+    )
+
+    def log_basis(m):
+        return math.log(math.sqrt(m)) / math.sqrt(m)
+
+    def paired(raw, widths, seeds, h):
+        return [
+            [
+                raw[3, m, s, h, "1+cos", 2.0, "tight"]["adjusted"]
+                - raw[3, m, s, h, "1+cos", 0.5, "tight"]["adjusted"]
+                for m in widths
+            ]
+            for s in seeds
+        ]
+
+    def metric(rows, weights, offset=0):
+        return [sum(v * w for v, w in zip(r, weights)) + offset for r in rows]
+
+    def verify_estimate(r, parts):
+        variance = [statistics.variance(col) / len(col) for col in parts]
+        near(r["estimate"], sum(statistics.mean(col) for col in parts))
+        near(r["se"], math.sqrt(sum(variance)), atol=1e-14)
+        near(
+            r["df"],
+            sum(variance) ** 2 / sum(v**2 / (len(col) - 1) for v, col in zip(variance, parts)),
+            atol=2e-6,
+        )
+        near(r["lo"] + r["hi"], 2 * r["estimate"])
+
+    old_ws = tuple(m // 4 for m in ws)
+    old_seeds = range(132, 196)
+    old = trajectory_table("n3-width-537m", old_ws, old_seeds, (1 / 256,), ("1+cos",), stops=("tight",))
+    old_values = paired(old, old_ws, old_seeds, 1 / 256)
+    forecast = {
+        "two_widths": (0, -0.5, 1.5),
+        "two_widths_annular": (0, -0.5, 1.5),
+        "three_widths_log_linear": (0.25, -1.25, 2),
+        "three_widths_quadratic": (0.125, -0.875, 1.75),
+    }
+    forecast_offset = log_coefficient * (
+        log_basis(ws[-1]) + 0.5 * log_basis(old_ws[1]) - 1.5 * log_basis(old_ws[2])
+    )
+    forecast_values = {
+        k: metric(old_values, w, forecast_offset if k == "two_widths_annular" else 0)
+        for k, w in forecast.items()
+    }
+    rows = keyed("n3-2b-forecasts", ("model",), [(k,) for k in forecast])
+    for (model,), r in rows.items():
+        require(r["m"] == ws[-1] and r["physical_step"] == 1 / 256 and r["seeds"] == 64, model)
+        verify_estimate(r, [forecast_values[model]])
+    families = {}
+    for suffix, denom, count in (("", 256, 64), ("-h512", 512, 8), ("-h1024", 1024, 4)):
+        seeds = range(196, 196 + count)
+        raw = trajectory_table(
+            "n3-width-2b" + suffix, ws, seeds, (1 / denom,), ("1+cos",), stops=("tight",)
+        )
+        families[denom] = paired(raw, ws, seeds, 1 / denom)
+    weights = {
+        "two_widths": (0, -1, 2),
+        "two_widths_annular": (0, -1, 2),
+        "three_widths_log_linear": (1, -4, 4),
+        "three_widths_quadratic": (1 / 3, -2, 8 / 3),
+    }
+    weights.update({f"direct_{m}": tuple(float(w == m) for w in ws) for m in ws})
+    schemes = (
+        "h256",
+        "h512_minus_h256",
+        "h1024_minus_h512",
+        "linearity_residual",
+        "h0_from_h512",
+        "h0_from_h1024",
+    )
+    cals = keyed("n3-2b-calibration", ("model", "scheme"), product(weights, schemes))
+    for mod, w in weights.items():
+        offset = (
+            -log_coefficient * (2 * log_basis(ws[2]) - log_basis(ws[1]))
+            if mod == "two_widths_annular"
+            else 0.0
+        )
+        base, fine, finest = (metric(families[h], w, offset) for h in (256, 512, 1024))
+        d1 = [b - a for a, b in zip(base, fine)]
+        d2 = [b - a for a, b in zip(fine, finest)]
+        parts = [
+            [base],
+            [d1],
+            [d2],
+            [[2 * b - a for a, b in zip(d1, d2)]],
+            [[v / 8 + 2 * d for v, d in zip(base, d1)], [7 * v / 8 for v in base[8:]]],
+            [
+                [v / 16 + d / 2 + 2 * e for v, d, e in zip(base, d1, d2)],
+                [v / 16 + d / 2 for v, d in zip(base[4:8], d1[4:])],
+                [7 * v / 8 for v in base[8:]],
+            ],
+        ]
+        for scheme, segments in zip(schemes, parts):
+            verify_estimate(cals[mod, scheme], segments)
+    valid = keyed("n3-2b-forecast-validation", ("model",), [(k,) for k in forecast])
+    direct = [r[-1] for r in families[256]]
+    for (mod,), r in valid.items():
+        near(r["observed"], statistics.mean(direct))
+        near(r["forecast"], rows[mod,]["estimate"])
+        verify_estimate(r, [direct, [-v for v in forecast_values[mod]]])
+
+    prospect = {(r["min_m"], r["model"]): r for r in read(NEXT / "n3-joint-forecast-2b.csv")}
+    joint = keyed(
+        "n3-joint-2b-comparison",
+        ("min_m", "model", "scheme"),
+        [(*k, scheme) for k in prospect for scheme in ("h0_from_h512", "h0_from_h1024")],
+    )
+    for (lo, model, scheme), r in joint.items():
+        require(r["training_families"] == 416 and r["test_families"] == 64, (lo, model))
+        near(r["observed"], cals[f"direct_{ws[-1]}", scheme]["estimate"])
+        near(r["predicted"], prospect[lo, model]["predicted"])
+        near(r["difference"], r["observed"] - r["predicted"])
+
+
+def historical():
     trajectory_table(
-        "n3-width-2b", (2**27, 2**29, 2**31), range(196, 260), (1 / 256,), ("1+cos",), stops=("tight",)
+        "n3-historical-precision",
+        (2**23, 2**25),
+        range(2000, 2512),
+        (1 / 128,),
+        ("1+cos",),
+        stops=("tight",),
     )
 
 
@@ -625,6 +919,10 @@ def feedback():
 
 
 def predecessor(release=None):
+    if release:
+        from replay_predecessor import check_inputs
+
+        check_inputs(release / "layer-rates")
     expected = {
         "width-runs": 3216,
         "width-refinement": 90,
@@ -762,6 +1060,33 @@ def critical_tail():
                         require(r[k + "_lo"] <= r[k] <= r[k + "_hi"], (key, k))
 
 
+def publication_figure():
+    path = NEXT / "n3-calibration.png"
+    data = path.read_bytes()
+    require(data[:8] == bytes.fromhex("89504e470d0a1a0a"), path)
+    cursor = 8
+    chunks = []
+    while cursor < len(data):
+        length = int.from_bytes(data[cursor : cursor + 4], "big")
+        kind = data[cursor + 4 : cursor + 8]
+        payload = data[cursor + 8 : cursor + 8 + length]
+        crc = data[cursor + 8 + length : cursor + 12 + length]
+        require(
+            len(payload) == length and binascii.crc32(kind + payload) == int.from_bytes(crc, "big"),
+            (path, kind),
+        )
+        if kind == b"IHDR":
+            w, h = struct.unpack(">II", payload[:8])
+            require(w >= 800 and h >= 400 and len(payload) == 13 and not chunks, (path, w, h))
+        chunks.append(kind)
+        cursor += 12 + length
+    require(
+        chunks[0] == b"IHDR" and chunks[-1] == b"IEND" and b"IDAT" in chunks and cursor == len(data),
+        path,
+    )
+    SEEN.add(path)
+
+
 def solver_checks():
     with tempfile.TemporaryDirectory() as work:
         temp = Path(work)
@@ -816,11 +1141,14 @@ if __name__ == "__main__":
         events=events,
         width=width,
         high_width=high_width,
+        historical=historical,
+        joint_width=joint_width,
         curvature=curvature,
         threshold=threshold,
         critical=critical_tail,
         feedback=feedback,
         predecessor=predecessor,
+        figure=publication_figure,
     )
     p.add_argument("--section", choices=sections)
     variants = p.add_mutually_exclusive_group()
