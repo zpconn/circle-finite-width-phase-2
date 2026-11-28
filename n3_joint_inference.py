@@ -286,21 +286,22 @@ def billion_comparison(folder, draws):
         if set(rows)!=expected:
             raise ValueError("Incomplete 2B validation stratum")
     cohorts = []
+    added_widths = np.array((2**27,2**29,2**31))
     for ids in (range(196,200),range(200,204),range(204,260)):
-        arr = np.zeros((len(ids),1,2))
+        arr = np.zeros((len(ids),2,3))
         for k,seed in enumerate(ids):
-            coarse = full(tables[0],2**31,seed)
-            arr[k,0,:] = len(ids)/64*coarse
+            coarse = np.array([full(tables[0],m,seed) for m in added_widths])
+            arr[k] = len(ids)/64*coarse
             if seed < 204:
-                fine = full(tables[1],2**31,seed)
-                arr[k,0,0] += 2*(fine-coarse)*len(ids)/8
-                arr[k,0,1] += (fine-coarse)*len(ids)/8
+                fine = np.array([full(tables[1],m,seed) for m in added_widths])
+                arr[k,0] += 2*(fine-coarse)*len(ids)/8
+                arr[k,1] += (fine-coarse)*len(ids)/8
                 if seed < 200:
-                    finest = full(tables[2],2**31,seed)
-                    arr[k,0,1] += 2*(finest-fine)
+                    finest = np.array([full(tables[2],m,seed) for m in added_widths])
+                    arr[k,1] += 2*(finest-fine)
         cohorts.append(arr)
-    testing,_ = resample(cohorts,draws,np.random.default_rng(396538))
-    training,_ = strata(folder)
+    testing,test_cov = resample(cohorts,draws,np.random.default_rng(396538))
+    training,counts = strata(folder)
     raw, cov0 = resample(training,draws,np.random.default_rng(733159))
     samples, cov = curve(raw,cov0,"corrected")
     L = next(float(r["total"]) for r in read(folder/"n3-radial-log.csv")
@@ -312,13 +313,44 @@ def billion_comparison(folder, draws):
         pred = extrapolate(samples[:,keep],cov[np.ix_(keep,keep)],WIDTHS[keep],model,L,2**31)
         np.testing.assert_allclose(pred[0],float(row["predicted"]),rtol=0,atol=1e-13)
         for j,scheme in enumerate(("h0_from_h512","h0_from_h1024")):
-            obs = testing[:,0,j]
+            obs = testing[:,j,-1]
             diff = obs-pred
             lo,hi = np.quantile(diff[1:],[.025,.975])
             result.append(dict(model=model,min_m=row["min_m"],scheme=scheme,training_families=416,
                                test_families=64,predicted=pred[0],observed=obs[0],difference=diff[0],
                                difference_lo=lo,difference_hi=hi))
     save(folder/"n3-joint-2b-comparison.csv",result)
+    # Keep all registered forecasts frozen. The following is secondary inference
+    # after incorporating the fifth independent cohort, with its own paired steps.
+    nine = np.r_[WIDTHS,2**31]
+    counts9 = np.r_[counts,0]
+    counts9[-3:] += 64
+    old_weight = np.zeros((9,8))
+    old_weight[:8] = np.diag(counts/counts9[:8])
+    new_weight = np.zeros((9,3))
+    new_weight[-3:] = np.diag(64/counts9[-3:])
+    widths, matrices, fits = [], [], []
+    for j,scheme in enumerate(("h0_from_h512","h0_from_h1024")):
+        vals = samples@old_weight.T + testing[:,j]@new_weight.T
+        sub = slice(3*j,3*j+3)
+        K = old_weight@cov@old_weight.T + new_weight@test_cov[sub,sub]@new_weight.T
+        for k,m in enumerate(nine):
+            lo,hi = np.quantile(vals[1:,k],[.025,.975])
+            widths.append(dict(scheme=scheme,m=m,amplitude_families=counts9[k],mean=vals[0,k],
+                               se=np.sqrt(K[k,k]),lo=lo,hi=hi))
+            for l,t in enumerate(nine):
+                matrices.append(dict(scheme=scheme,m=m,other_m=t,covariance=K[k,l],
+                                     correlation=K[k,l]/np.sqrt(K[k,k]*K[l,l])))
+        for start in range(7):
+            for model in MODELS:
+                X,_ = design(nine[start:],model,L)
+                if len(nine)-start <= X.shape[1]+(model=="free_power"):
+                    continue
+                data,_ = fit(vals[:,start:],K[start:,start:],nine[start:],model,L)
+                fits.append(dict(scheme=scheme,min_m=nine[start],model=model,**data))
+    save(folder/"n3-joint-2b-refit-widths.csv",widths)
+    save(folder/"n3-joint-2b-refit-covariance.csv",matrices)
+    save(folder/"n3-joint-2b-refits.csv",fits)
 
 
 def study(folder, draws):
