@@ -31,7 +31,8 @@ def load(path):
 def indices(shared, nstatic):
     rng = np.random.default_rng(835721)
     return (rng.integers(shared,size=(BOOT,shared)),
-            rng.integers(shared,nstatic,size=(BOOT,nstatic-shared)))
+            (rng.integers(shared,nstatic,size=(BOOT,nstatic-shared)) if shared<nstatic
+             else np.empty((BOOT,0),dtype=int)))
 
 
 def bootstrap(static, motion):
@@ -70,9 +71,9 @@ def fit(x, y, draws, alpha_choices):
                 lack_stat=stat,lack_p=(1+np.count_nonzero(nullstat>=stat))/(len(null)+1))
 
 
-def records(srows, frows, nstatic, nmotion):
+def records(srows, frows, nstatic, nmotion, prefactors=None, design=DESIGN):
     cells, trends = [], []
-    for act,param,n in DESIGN:
+    for act,param,n in design:
         key=act,param,n
         stat,flow = srows[key],frows[key]
         skeys={(s,m) for s in range(nstatic) for m in WIDTHS}
@@ -86,6 +87,9 @@ def records(srows, frows, nstatic, nmotion):
         motion = matrix(flow,'motion',nmotion)
         projected = matrix(flow,'projected_motion',nmotion)
         score = matrix(stat,'controlled_shortfall',nstatic)
+        if prefactors is not None:
+            # The same-neuron diagonal is unbiased for the exact Taylor coefficient/m.
+            score += prefactors[key]/M - matrix(stat,'diagonal_score',nstatic)
         y,draws,envelope,eboot=bootstrap(score,motion)
         lo,hi = np.quantile(draws,[.025,.975],axis=0)
         # Conservative pointwise bound on |E S| using simultaneous 97.5% upper
@@ -120,8 +124,13 @@ def main():
     p.add_argument('--prefix',type=Path,default=Path('results/static-mirror-smooth'))
     p.add_argument('--static-seeds',type=int,default=96)
     p.add_argument('--paired-seeds',type=int,default=8)
+    p.add_argument('--prefactors',type=Path,help='Use exact integrated diagonal coefficients instead of their empirical estimates')
     a=p.parse_args()
-    cells,trends=records(load(a.static),load(a.flow),a.static_seeds,a.paired_seeds)
+    pref=None
+    if a.prefactors:
+        with a.prefactors.open() as f:
+            pref={(r['activation'],float(r['param']),int(r['n'])):float(r['paired_shortfall']) for r in csv.DictReader(f)}
+    cells,trends=records(load(a.static),load(a.flow),a.static_seeds,a.paired_seeds,pref)
     write_rows(Path(str(a.prefix)+'-cells.csv'),cells)
     write_rows(Path(str(a.prefix)+'-fits.csv'),trends)
 

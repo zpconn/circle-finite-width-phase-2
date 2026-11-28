@@ -89,3 +89,84 @@ grids. In ReLU² at $N=5$ the fitted exponent is 0.965 and its upper
 interval endpoint is 0.995. Signed and magnitude estimates support
 substantial suppression of the smooth shift under mirroring. The
 requested classification of every signed smooth series remains open.
+
+## Integrated diagonal sensitivity check
+
+The same-neuron diagonal can be integrated deterministically for each
+fixed activation, grid, and rate. At each feature direction and radial
+coordinate write the Gram as $U+\tau a^2 V$ and the projected
+population row as $b_u+\tau a^2b_v=q_j-PK_j$. The exact mean of the
+quadratic term at width $m$ is
+$-(2/m)\mathbb E[(b_u+\tau a^2 b_v)K^{-1}(U+\tau a^2V)K^{-1}y]$.
+The readout integral uses $\mathbb E a^2=1$ and $\mathbb E a^4=3$.
+Polar quadrature splits the angular integral at every grid gate. Three
+successive grids increase radial and angular order and expand the
+radial cutoff from 12 to 14 and then 16. The last two agree to
+$3\times10^{-12}$ in the single-copy $mN^2$-scaled coefficients. These
+are Taylor coefficients of the static interpolation map around its
+population moments. The expectation of the centered finite-sample
+control is unchanged whether the true endpoint follows this Taylor
+expansion closely or has a substantial higher-order remainder.
+
+Replacing the empirical diagonal with this deterministic mean removes
+the fixed-$1/m$ lack-of-fit flag for ReLU² at $N=5$. Its four-widest
+exponent becomes 1.010 [0.995, 1.025]. Across all six widths the fixed
+inverse model passes the pointwise lack-of-fit test for all 15 series,
+and the half-power model fails for 10. Across the four widest widths
+the half-power model still fails for 10 series. GELU at $N=7$ and
+Softplus with $\beta=2,5$ at $N=5$ still admit both exponents.
+[Integrated coefficients](results/static-mirror-smooth-prefactors.csv),
+[adjusted cell means](results/static-mirror-smooth-exact-cells.csv)
+and [fit checks](results/static-mirror-smooth-exact-fits.csv).
+
+```sh
+OPENBLAS_NUM_THREADS=1 python static_mirror_prefactor.py
+OPENBLAS_NUM_THREADS=1 python static_mirror_summary.py \
+    --prefactors results/static-mirror-smooth-prefactors.csv \
+    --prefix results/static-mirror-smooth-exact
+```
+
+At $m=524288$ the corresponding mirrored ReLU controlled shortfalls
+are 0.001756, 0.003272 and 0.004813 for $N=3,5,7$. Across the five
+smooth activations, the largest pointwise upper envelope at each grid
+is 0.00000973, 0.00001076 and 0.00001009. Each smooth upper endpoint
+lies below 0.6% of the corresponding ReLU lower endpoint. This
+describes the observed magnitudes at one width. [Mirrored ReLU
+measurements](results/1d/antisymmetric_cells.csv)
+
+## Independent replication of four uncertain signed series
+
+The pilot selected GELU at $N=5,7$ and Softplus with $\beta=2,5$ at
+$N=5$. Seeds 8–95 provided 88 new paired full-network runs per width
+and cell. Each resampled cluster includes all six widths and its matching
+integrated-diagonal static score. The four-widest window gives these
+pointwise estimates.
+
+| Activation | $N$ | $\alpha$ [95% interval] | Fixed inverse $p$ | Fixed half $p$ | $mS$ at 524288 [95% interval] |
+|---|---:|---:|---:|---:|---:|
+| Softplus 2 | 5 | 0.833 [0.518, 1.035] | 0.321 | 0.166 | −0.002842 [−0.003291, −0.002396] |
+| Softplus 5 | 5 | 0.855 [0.478, 1.088] | 0.330 | 0.174 | −0.033169 [−0.041307, −0.025429] |
+| GELU | 5 | 0.363 [−1.000, 1.454] | 0.665 | 0.979 | −0.001967 [−0.003102, −0.000833] |
+| GELU | 7 | −0.453 [−1.000, 3.000] | 0.499 | 0.827 | 0.000309 [0.000036, 0.000578] |
+
+The widest signed shifts are resolved separately from estimating a
+decay rate across widths. All four inverse fits and all four half-power
+fits pass the 0.05 pointwise lack-of-fit check on the four widest
+widths. The largest-width motion and static contribution can have
+very different signs and precision in this design.
+[Held-out estimates](results/static-mirror-smooth-holdout-cells.csv),
+[held-out fits](results/static-mirror-smooth-holdout-fits.csv) and
+[pooled 96-seed fits](results/static-mirror-smooth-pooled-fits.csv).
+
+```sh
+OPENBLAS_NUM_THREADS=1 python static_mirror_holdout.py
+```
+
+For seed 8 at the widest width, quartering both integration step
+parameters changed the residual-corrected scaled motion $m(D-D_{\rm
+static})$ in absolute value by $2.01\times10^{-7}$ (Softplus 2,
+$N=5$), $1.39\times10^{-5}$ (Softplus 5, $N=5$),
+$4.75\times10^{-7}$ (GELU, $N=5$), and $1.04\times10^{-9}$ (GELU,
+$N=7$). Each change is small relative to its held-out interval width
+for $mS$. This comparison covers one independent seed per selected
+series. [Refined networks](results/activation-flow-mirrored-refinement.csv)
