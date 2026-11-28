@@ -26,7 +26,7 @@ namespace CircleKappaLargeGrid
 @[expose] def faceTime (N a b c C : ℝ) (gp gm : ℝ → ℝ → ℝ) :=
   ∫ t in Ioi (0:ℝ), N*projected (C*decay b t) (selfVelocity N a b c t) (gp t) (gm t)
 
-private theorem kick_int {a : ℝ} (ha : 0<a) (t : ℝ) :
+theorem kick_int {a : ℝ} (ha : 0<a) (t : ℝ) :
     (∫ s in (0:ℝ)..t, decay a s) = kick a t := by
   have der (x : ℝ) : HasDerivAt (kick a) (decay a x) x := by
     have h := (((((hasDerivAt_id x).const_mul (-a)).exp).const_sub 1).div_const a)
@@ -38,7 +38,7 @@ private theorem kick_int {a : ℝ} (ha : 0<a) (t : ℝ) :
     (show IntervalIntegrable (decay a) volume 0 t from (by unfold decay; fun_prop : Continuous (decay a)).intervalIntegrable _ _)
   simpa [kick, decay] using h
 
-private theorem kick_nonneg {a t : ℝ} (ha : 0<a) (ht : 0≤t) : 0≤kick a t := by
+theorem kick_nonneg {a t : ℝ} (ha : 0<a) (ht : 0≤t) : 0≤kick a t := by
   rw [← kick_int ha]
   exact intervalIntegral.integral_nonneg_of_forall ht fun _ => (exp_pos _).le
 
@@ -124,7 +124,7 @@ theorem crossing_projected {N a b c C t : ℝ} (hn : 0<N) (hb : 0<b) (hba : b≤
     field_simp
     ring
 
-private theorem product_integrable {a b : ℝ} (ha : 0<a) (hb : 0<b) :
+theorem product_integrable {a b : ℝ} (ha : 0<a) (hb : 0<b) :
     IntegrableOn (fun t => decay b t*kick a t) (Ioi (0:ℝ)) := by
   have h (t : ℝ) : decay b t*kick a t = (decay b t-decay (a+b) t)/a := by
     unfold kick decay; rw [show -(a+b)*t = -b*t + -a*t by ring,exp_add]; ring
@@ -150,6 +150,29 @@ theorem crossing_time_sharp {N a b c C : ℝ} (hn : 0<N) (hb : 0<b) (hba : b≤a
 @[expose] def reach (N c C : ℝ) := |C| + mag c/(2*N)
 @[expose] def weakCost (N b c C : ℝ) := (4*N*|C| + mag c)*reach N c C*J b
 
+theorem face_integrand_bound {N a b c C t : ℝ} (hn : 0<N) (hb : 0<b) (hba : b≤a)
+    {gp gm : ℝ → ℝ} (ht : 0<t) (tube : Tube (reach N c C*kick b t) gp gm) :
+    ‖N*projected (C*decay b t) (selfVelocity N a b c t) gp gm‖ ≤
+      (4*N*|C| + mag c)*reach N c C*(decay b t*kick b t) := by
+  have hM : 0 ≤ mag c := (abs_nonneg _).trans (le_max_left _ _)
+  have hv : 0 ≤ reach N c C := add_nonneg (abs_nonneg _) (div_nonneg hM (by positivity))
+  have hB : 0 < decay b t := Real.exp_pos _
+  have hA : 0 < decay a t := Real.exp_pos _
+  have hAB : decay a t ≤ decay b t := exp_le_exp.mpr (by nlinarith [mul_nonneg (sub_nonneg.mpr hba) ht.le])
+  have hs : |selfVelocity N a b c t| ≤ mag c*decay b t/N := by
+    unfold selfVelocity
+    rw [abs_div,abs_of_pos hn]
+    exact div_le_div_of_nonneg_right (affine_envelope hA.le hAB _) hn.le
+  have hh := projected_bound (U:=C*decay b t) (s:=selfVelocity N a b c t) tube
+  rw [Real.norm_eq_abs,abs_mul,abs_of_pos hn]
+  apply le_trans (mul_le_mul_of_nonneg_left hh hn.le)
+  rw [abs_mul,abs_of_pos hB]
+  calc
+    _ ≤ N*((4*(|C| * decay b t)+mag c*decay b t/N)*(reach N c C*kick b t)) := by
+      gcongr
+      exact mul_nonneg hv (kick_nonneg hb ht.le)
+    _ = _ := by field_simp
+
 /-- Integrated two-gate envelope, also valid if exact crossing is undecided. -/
 theorem weak_time {N a b c C : ℝ} (hn : 0<N) (hb : 0<b) (hba : b≤a)
     {gp gm : ℝ → ℝ → ℝ} (h : ∀ t>0, Tube (reach N c C*kick b t) (gp t) (gm t)) :
@@ -160,23 +183,7 @@ theorem weak_time {N a b c C : ℝ} (hn : 0<N) (hb : 0<b) (hba : b≤a)
   have hk : 0 ≤ k := mul_nonneg (add_nonneg (by positivity) hM) hv
   let f (t : ℝ) := N*projected (C*decay b t) (selfVelocity N a b c t) (gp t) (gm t)
   have hbnd (t : ℝ) (ht : 0<t) : ‖f t‖ ≤ k*(decay b t*kick b t) := by
-    have hB : 0 < decay b t := Real.exp_pos _
-    have hA : 0 < decay a t := Real.exp_pos _
-    have hAB : decay a t ≤ decay b t := exp_le_exp.mpr (by nlinarith [mul_nonneg (sub_nonneg.mpr hba) ht.le])
-    have hs : |selfVelocity N a b c t| ≤ mag c*decay b t/N := by
-      unfold selfVelocity
-      rw [abs_div,abs_of_pos hn]
-      exact div_le_div_of_nonneg_right (affine_envelope hA.le hAB _) hn.le
-    have hh := projected_bound (U:=C*decay b t) (s:=selfVelocity N a b c t) (h t ht)
-    dsimp only [f]
-    rw [Real.norm_eq_abs,abs_mul,abs_of_pos hn]
-    apply le_trans (mul_le_mul_of_nonneg_left hh hn.le)
-    rw [abs_mul,abs_of_pos hB]
-    calc
-      _ ≤ N*((4*(|C| * decay b t)+mag c*decay b t/N)*(reach N c C*kick b t)) := by
-        gcongr
-        exact mul_nonneg hv (kick_nonneg hb ht.le)
-      _ = _ := by dsimp [k]; field_simp
+    exact face_integrand_bound hn hb hba ht (h t ht)
   have hy := (product_integrable hb hb).const_mul k
   have hyint : (∫ t in Ioi (0:ℝ), k*(decay b t*kick b t)) = weakCost N b c C := by
     rw [integral_const_mul,propagated_kick_integral hb hb]
